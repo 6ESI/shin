@@ -113,6 +113,7 @@ fun HomePage(
 ) {
     val colors = ShizziTheme.colors
     val stage = stageOf(state, board)
+    UnderHeroStatusBar()
 
     Column(
         modifier = Modifier

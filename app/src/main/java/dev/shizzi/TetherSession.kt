@@ -280,11 +280,11 @@ class TetherSession(private val context: Context) {
      * joined; see ITetherService.getGuests. Empty when no hotspot is up.
      */
     fun guests(): String {
-        val addresses = wifiHotspotInterfaces().flatMap { name ->
+        val addresses: List<String> = wifiHotspotInterfaces().flatMap { name: String ->
             val shown = inspector.observeNeighbors(name)
-            if (shown.didTimeout) emptyList() else parseNeighbors(shown.rawOutput)
+            if (shown.didTimeout) emptyList() else hotspotGuestAddresses(shown.rawOutput)
         }.distinct()
-        val names = if (addresses.isEmpty()) {
+        val names: Map<String, String> = if (addresses.isEmpty()) {
             emptyMap()
         } else {
             val log = inspector.observeNetworkStack()
@@ -292,7 +292,11 @@ class TetherSession(private val context: Context) {
         }
         val guests = JSONArray()
         for (address in addresses) {
-            guests.put(JSONObject().put("address", address).put("name", names[address] ?: JSONObject.NULL))
+            val name: Any = names[address] ?: JSONObject.NULL
+            val guest = JSONObject()
+            guest.put("address", address)
+            guest.put("name", name)
+            guests.put(guest)
         }
         return JSONObject().put("guests", guests).toString()
     }

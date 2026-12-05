@@ -17,15 +17,19 @@ class ConnectionAlerts(private val context: Context) {
 
     private var nextId = FIRST_ID
 
-    /** joined: how many devices arrived since the last reading; total: how many are on now. */
-    fun announce(joined: Int, total: Int) {
+    /**
+     * joined: how many devices arrived since the last reading; total: how many
+     * are on now; names: the names the newcomers gave, when they gave any.
+     */
+    fun announce(joined: Int, total: Int, names: List<String> = emptyList()) {
         if (joined <= 0) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         createChannel(manager)
 
         val text = ConnectionAlertText.of(isArabic())
+        val title = if (names.isEmpty()) text.joined(joined) else text.joinedNamed(names)
         val notification = Notification.Builder(context, CHANNEL_ID)
-            .setContentTitle(text.joined(joined))
+            .setContentTitle(title)
             .setContentText(text.total(total))
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setCategory(Notification.CATEGORY_STATUS)
@@ -75,6 +79,18 @@ class ConnectionAlertText private constructor(private val isArabic: Boolean) {
         }
     } else {
         if (count == 1) "A new device joined the network" else "$count new devices joined the network"
+    }
+
+    /**
+     * The arrivals by name. The Arabic starts with an Arabic word: Android lays
+     * a line out from its first letter, and a Latin name first would turn the
+     * sentence around.
+     */
+    fun joinedNamed(names: List<String>): String = when {
+        isArabic && names.size == 1 -> "اتصل جهاز ${names.single()} بالشبكة"
+        isArabic -> "اتصل بالشبكة: ${names.joinToString("، ")}"
+        names.size == 1 -> "${names.single()} joined the network"
+        else -> "Joined the network: ${names.joinToString(", ")}"
     }
 
     fun total(count: Int): String =

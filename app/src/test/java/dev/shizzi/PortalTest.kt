@@ -432,7 +432,7 @@ class GuestListTest {
             172.21.10.9  FAILED
             172.21.10.57 lladdr 02:00:00:00:00:04 router DELAY
         """.trimIndent()
-        assertEquals(listOf("172.21.10.81", "172.21.10.203", "172.21.10.57"), parseNeighbors(output))
+        assertEquals(listOf("172.21.10.81", "172.21.10.203", "172.21.10.57"), hotspotGuestAddresses(output))
     }
 
     @Test
@@ -543,6 +543,15 @@ class ConnectionAlertTextTest {
         assertEquals("اتصلت 3 أجهزة جديدة بالشبكة", text.joined(3))
         assertEquals("اتصل 11 جهازًا جديدًا بالشبكة", text.joined(11))
         assertEquals("عدد المتصلين الآن: 4", text.total(4))
+    }
+
+    @Test
+    fun `arrivals by name, arabic starting with an arabic word`() {
+        val arabic = ConnectionAlertText.of(isArabic = true)
+        assertEquals("اتصل جهاز S10 بالشبكة", arabic.joinedNamed(listOf("S10")))
+        assertEquals("اتصل بالشبكة: S10، Galaxy A54", arabic.joinedNamed(listOf("S10", "Galaxy A54")))
+        val english = ConnectionAlertText.of(isArabic = false)
+        assertEquals("S10 joined the network", english.joinedNamed(listOf("S10")))
     }
 
     @Test

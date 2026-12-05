@@ -63,14 +63,17 @@ fun guestRows(
     PortalGuestRow(address, guestNameOf(hostname), seen?.first, seen?.second ?: 0)
 }
 
-private val NEIGHBOR = Regex("""^(\d{1,3}(?:\.\d{1,3}){3}) .*\blladdr \S+ .*?\b(REACHABLE|STALE|DELAY|PROBE|PERMANENT)\b""")
+private val IPV4 = Regex("""\d{1,3}(?:\.\d{1,3}){3}""")
+
+private val LIVE_STATES = setOf("REACHABLE", "STALE", "DELAY", "PROBE", "PERMANENT")
 
 /**
- * IPv4 addresses of devices on one interface, from `ip neigh show dev <name>`.
- * Entries the kernel gave up on (FAILED, INCOMPLETE) are left out.
+ * IPv4 addresses of devices on one interface, from `ip neigh show dev <name>`
+ * (read with [parseNeighbors]). Entries the kernel gave up on (FAILED,
+ * INCOMPLETE) and ones without a hardware address are left out.
  */
-fun parseNeighbors(output: String): List<String> =
-    output.lineSequence()
-        .mapNotNull { line -> NEIGHBOR.find(line.trim())?.groupValues?.get(1) }
+fun hotspotGuestAddresses(output: String): List<String> =
+    parseNeighbors(output)
+        .filter { neighbor -> neighbor.mac != null && neighbor.state in LIVE_STATES && IPV4.matches(neighbor.address) }
+        .map { neighbor -> neighbor.address }
         .distinct()
-        .toList()

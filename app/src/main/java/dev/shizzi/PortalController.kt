@@ -5,6 +5,7 @@ import android.os.SystemClock
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -45,6 +46,11 @@ class PortalController(
     private var lastGuestRead = 0L
     private var lastListedCount = -1
 
+    /** Arrivals not yet announced, while the alert waits a moment for their names. */
+    private var pendingJoined = 0
+    private var pendingTotal = 0
+    private var alertJob: Job? = null
+
     /** One status reading from the session. */
     @Synchronized
     fun onStatus(isConnected: Boolean, clientCount: Int) {
@@ -76,6 +82,10 @@ class PortalController(
         passwordWatch = null
         guestRead?.cancel()
         guestRead = null
+        alertJob?.cancel()
+        alertJob = null
+        pendingJoined = 0
+        pendingTotal = 0
         mode = MODE_PORTAL
         lastPush = 0L
         lastClientCount = 0
@@ -151,7 +161,39 @@ class PortalController(
     private fun announceArrivals(clientCount: Int) {
         val joined = clientCount - lastClientCount
         lastClientCount = clientCount
-        if (joined > 0) alerts.announce(joined, clientCount)
+        if (joined <= 0) return
+        pendingJoined += joined
+        pendingTotal = clientCount
+        announcePending()
+    }
+
+    /**
+     * Announces arrivals by name when it can. A device is counted the moment it
+     * joins the Wi-Fi but gives its name a moment later, when it asks for an
+     * address, so the alert looks a few times before it goes out, with the
+     * names it found or with just the count.
+     */
+    private fun announcePending() {
+        if (alertJob?.isActive == true) return
+        val before = present.map { (address, _) -> address }.toSet()
+        alertJob = scope.launch {
+            var names: List<String> = emptyList()
+            for (attempt in 0 until NAME_ATTEMPTS) {
+                if (attempt > 0) delay(NAME_RETRY_MS)
+                val found = runCatching { controller.guests() }.getOrNull() ?: continue
+                present = found
+                publishGuests()
+                val newcomers = found.filter { (address, _) -> address !in before }
+                names = newcomers.mapNotNull { (_, hostname) -> guestNameOf(hostname) }
+                if (newcomers.isNotEmpty() && names.size == newcomers.size) break
+            }
+            val (joined, total) = synchronized(this@PortalController) {
+                val counts = pendingJoined to pendingTotal
+                pendingJoined = 0
+                counts
+            }
+            if (joined > 0) alerts.announce(joined, total, names)
+        }
     }
 
     /**
@@ -195,5 +237,7 @@ class PortalController(
         private const val PUSH_INTERVAL_MS = 5_000L
         private const val NAME_TIMEOUT_MS = 2_000L
         private const val GUEST_REFRESH_MS = 10_000L
+        private const val NAME_ATTEMPTS = 3
+        private const val NAME_RETRY_MS = 2_000L
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
+import dev.shizzi.ui.HeroStatusBar
 import dev.shizzi.ui.Screen
 import dev.shizzi.ui.theme.Appearance
 import dev.shizzi.ui.theme.ShizziTheme
@@ -70,10 +71,12 @@ class MainActivity : ComponentActivity() {
 
             ShizziTheme(appearance = appearance) {
                 val colors = ShizziTheme.colors
+                // Light clock and icons over the blue band of model A; otherwise the theme's own.
+                val isUnderHero = HeroStatusBar.screens > 0 && loaded.hasCompletedOnboarding
 
                 SideEffect {
                     WindowCompat.getInsetsController(window, window.decorView)
-                        .isAppearanceLightStatusBars = !colors.isDark
+                        .isAppearanceLightStatusBars = !colors.isDark && !isUnderHero
                 }
 
                 Surface(color = colors.background) {

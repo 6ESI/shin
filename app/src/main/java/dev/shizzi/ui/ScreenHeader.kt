@@ -1,17 +1,26 @@
 package dev.shizzi.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -19,13 +28,43 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.shizzi.R
 import dev.shizzi.ui.theme.DesignLanguage
 import dev.shizzi.ui.theme.HeaderHeight
 import dev.shizzi.ui.theme.ShizziTheme
 import dev.shizzi.ui.theme.emphasizedSpring
 
 private val HeaderRule = 1.dp
+
+/**
+ * How many screens on show draw the blue band under the status bar. While any
+ * does, the status bar's clock and icons are drawn light so they read on the
+ * band; MainActivity reads this. A count, not a flag: while one screen slides
+ * out and the next slides in, both are on show for a moment.
+ */
+object HeroStatusBar {
+    var screens by mutableIntStateOf(0)
+        private set
+
+    internal fun enter() {
+        screens += 1
+    }
+
+    internal fun leave() {
+        screens = (screens - 1).coerceAtLeast(0)
+    }
+}
+
+/** Marks the calling screen as drawing the blue band under the status bar. */
+@Composable
+fun UnderHeroStatusBar() {
+    DisposableEffect(Unit) {
+        HeroStatusBar.enter()
+        onDispose { HeroStatusBar.leave() }
+    }
+}
 
 /** Draws the rule across on entry so the header resolves rather than appearing. */
 @Composable
@@ -43,12 +82,23 @@ private fun rememberRuleExtent(hasRule: Boolean): Float {
     return extent
 }
 
+/**
+ * A screen's title row with a back button. [isHero] draws it as the blue band
+ * of model A, running up under the status bar; the screen then leaves the top
+ * inset to the header.
+ */
 @Composable
 fun ScreenHeader(
     title: String,
     onBack: () -> Unit,
+    isHero: Boolean = false,
     action: @Composable () -> Unit = {},
 ) {
+    if (isHero) {
+        HeroHeader(title = title, onBack = onBack, action = action)
+        return
+    }
+
     val border = ShizziTheme.colors.border
     val hasRule = ShizziTheme.design == DesignLanguage.NEOBRUTALISM
     val ruleExtent = rememberRuleExtent(hasRule)
@@ -85,5 +135,43 @@ fun ScreenHeader(
 
         action()
         Spacer(Modifier.width(ShizziTheme.spacing.xs))
+    }
+}
+
+@Composable
+private fun HeroHeader(title: String, onBack: () -> Unit, action: @Composable () -> Unit) {
+    val colors = ShizziTheme.colors
+    UnderHeroStatusBar()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.hero)
+            .padding(bottom = ShizziTheme.spacing.md),
+    ) {
+        Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(HeaderHeight)
+                .padding(horizontal = ShizziTheme.spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ShizziTheme.spacing.xs),
+        ) {
+            ShizziIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.back),
+                onClick = onBack,
+                tint = colors.onHero,
+            )
+            Text(
+                text = title,
+                style = ShizziTheme.typography.heading,
+                color = colors.onHero,
+                modifier = Modifier.weight(1f),
+            )
+            action()
+            Spacer(Modifier.width(ShizziTheme.spacing.xs))
+        }
     }
 }
