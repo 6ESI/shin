@@ -61,12 +61,13 @@ android {
         minSdk = 30
         targetSdk = 35
         versionCode = 8
-        versionName = "0.6.0"
+        versionName = "0.6.0-portal.1"
 
         buildConfigField("int", "SERVICE_BUILD_ID", "${sourceFingerprint(projectDir)}")
 
+        // The portal build targets 64-bit phones only, which halves the download.
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            abiFilters += listOf("arm64-v8a")
         }
     }
 
@@ -99,8 +100,12 @@ android {
                 "proguard-rules.pro",
             )
 
-            if (keystoreProperties.getProperty("storeFile") != null) {
-                signingConfig = signingConfigs.getByName("release")
+            // Without a release keystore (as on CI forks) sign with the debug
+            // key, so the small minified build still installs.
+            signingConfig = if (keystoreProperties.getProperty("storeFile") != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
         }
     }

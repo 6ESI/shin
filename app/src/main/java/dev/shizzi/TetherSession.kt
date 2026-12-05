@@ -255,6 +255,39 @@ class TetherSession(private val context: Context) {
         put("clientCount", if (isActive) downstream.countDevices(setup.types) else 0)
     }.toString()
 
+    /**
+     * Applies the portal mode and points the redirect at the hotspot's own
+     * address, where the app serves the sign-in page on port. The address is
+     * looked up each time because the hotspot picks a new subnet when it restarts.
+     */
+    fun setPortal(mode: Int, port: Int): String {
+        val group = resources
+        if (!isActive || group == null) {
+            return JSONObject().put("error", "no active session").toString()
+        }
+        val address = hotspotAddress()
+        val target = address?.let { "http://$it:$port/" }.orEmpty()
+        val isApplied = group.setPortal(mode, target)
+        return JSONObject().apply {
+            put("mode", mode)
+            put("target", target)
+            put("isApplied", isApplied)
+        }.toString()
+    }
+
+    /** The IPv4 address the phone holds on its Wi-Fi hotspot, if it is up. */
+    private fun hotspotAddress(): String? {
+        val tethered = inspector.observe()
+        if (tethered.didTimeout) return null
+        return typedTetheredInterfacesOrGuess(tethered.rawOutput)
+            .filterValues { type -> type == TetheringType.WIFI }
+            .keys
+            .firstNotNullOfOrNull { name ->
+                val shown = inspector.observeInterface(name)
+                if (shown.didTimeout) null else parseHotspotAddress(shown.rawOutput)
+            }
+    }
+
     private fun isVpnBypassed(): Boolean {
         if (vpnMode != VpnMode.NEVER) return false
         if (!isActive) return false

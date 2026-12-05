@@ -31,6 +31,7 @@ class SessionService : Service() {
     private val controller = TetherClient()
     private val notification by lazy { SessionNotification(this) }
     private val statusPoller = SessionStatusPoller(scope, controller)
+    private val portal by lazy { PortalController(this, scope, controller, ::settingsStore) }
 
     private val internalState get() = sessionState
 
@@ -119,13 +120,16 @@ class SessionService : Service() {
         onStatus = { outcome ->
             internalState.update { current -> current.applyOutcome(outcome) }
             publishState()
-            if (internalState.value.status == UiStatus.READY) finishEndedSession()
+            val current = internalState.value
+            portal.onStatus(isConnected = current.status == UiStatus.CONNECTED, clientCount = current.clientCount)
+            if (current.status == UiStatus.READY) finishEndedSession()
         },
     )
 
     /** The session stopped on its own, as a stop would; release it the same way. */
     private fun finishEndedSession() {
         val ended = generation
+        portal.stop()
 
         scope.launch {
             sessionLock.withLock { controller.unbindAndStopDaemon() }
@@ -144,6 +148,7 @@ class SessionService : Service() {
 
         recovery.cancel()
         statusPoller.stop()
+        portal.stop()
 
         internalState.update {
             it.asStopped()
@@ -170,6 +175,7 @@ class SessionService : Service() {
 
     private fun handleSessionLost() {
         statusPoller.stop()
+        portal.stop()
         isStopping = false
 
         SessionLog.error("shell process died")
@@ -251,6 +257,7 @@ class SessionService : Service() {
 
     override fun onDestroy() {
         recovery.cancel()
+        portal.stop()
         controller.onSessionLost = null
         controller.unbind()
         scope.cancel()

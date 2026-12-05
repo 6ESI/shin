@@ -33,6 +33,7 @@ type Session struct {
 	binding *networkBinding
 	ping    *pingForwarder
 	udp     *udpMapper
+	portal  *portal
 }
 
 // Start builds a netstack over tunFD, already open, and attaches it to the TUN.
@@ -45,10 +46,11 @@ func Start(tunFD int, mtu int) (*Session, error) {
 	}
 
 	binding := &networkBinding{}
+	gate := newPortal()
 	udp := installForwarders(netStack, &net.Dialer{
 		Timeout: dialTimeout,
 		Control: binding.control,
-	}, binding.handle.Load)
+	}, binding.handle.Load, gate)
 
 	// Echo replies go straight onto the TUN: they are whole IPv4 packets, and
 	// the kernel side routes them back through tethering's NAT like any reply.
@@ -56,9 +58,52 @@ func Start(tunFD int, mtu int) (*Session, error) {
 		_, err := unix.Write(tunFD, packet)
 		return err
 	})
-	ping.install(netStack)
+	// In portal mode echo requests are swallowed unanswered, so guests are
+	// offline for ping as for everything else.
+	netStack.SetTransportProtocolHandler(icmp.ProtocolNumber4,
+		func(id stack.TransportEndpointID, pkt *stack.PacketBuffer) bool {
+			if gate.isActive() {
+				return isEchoRequest(header.ICMPv4(pkt.TransportHeader().Slice()))
+			}
+			return ping.handle(id, pkt)
+		})
 
-	return &Session{stack: netStack, binding: binding, ping: ping, udp: udp}, nil
+	return &Session{stack: netStack, binding: binding, ping: ping, udp: udp, portal: gate}, nil
+}
+
+// SetMode switches between ModePortal and ModeInternet; any other value means
+// ModePortal. New flows follow the mode at once. Going back to the portal also
+// retires open UDP mappings, so lookups stop reaching the internet.
+func (s *Session) SetMode(mode int) {
+	if s.portal == nil {
+		return
+	}
+	next := int32(ModePortal)
+	if mode == ModeInternet {
+		next = ModeInternet
+	}
+	previous := s.portal.mode.Swap(next)
+	if previous != next && next == ModePortal && s.udp != nil {
+		s.udp.retireAll()
+	}
+}
+
+// Mode reports the current mode, ModePortal or ModeInternet.
+func (s *Session) Mode() int {
+	if s.portal == nil {
+		return ModeInternet
+	}
+	return int(s.portal.mode.Load())
+}
+
+// SetPortalTarget sets where portal mode redirects HTTP, such as
+// http://192.168.43.1:8080/. It reports false, keeping the previous target,
+// for anything that is not a plain http URL.
+func (s *Session) SetPortalTarget(target string) bool {
+	if s.portal == nil {
+		return false
+	}
+	return s.portal.setTarget(target)
 }
 
 // SetNetwork pins every subsequent dial to a handle from

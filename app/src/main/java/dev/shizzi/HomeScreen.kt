@@ -44,6 +44,8 @@ data class AppActions(
     val onSetLogging: (Boolean) -> Unit,
     val onSetVpnMode: (VpnMode) -> Unit,
     val onSetCustomDns: (String) -> Unit,
+    val onSetJokePassword: (String) -> Unit,
+    val onSetInternetPassword: (String) -> Unit,
     val onSetWiredTethering: (WiredTethering) -> Unit,
     val onSetWifiHotspot: (Boolean) -> Unit,
     val onRunProbes: () -> Unit,
@@ -157,6 +159,7 @@ private fun settingsState(state: AppState): SettingsState {
         isLogging = settings.isLogging,
         vpnMode = settings.vpnMode,
         customDns = settings.customDns,
+        portal = PortalPasswords(settings.jokePassword, settings.internetPassword),
         sharing = settings.sharing,
         isRunningDiagnostics = state.diagnostics is DiagnosticsState.Running,
         automation = AutomationState(
@@ -177,6 +180,8 @@ private fun settingsActions(context: ScreenContext): SettingsActions {
         onSetLogging = actions.onSetLogging,
         onSetVpnMode = actions.onSetVpnMode,
         onSetCustomDns = actions.onSetCustomDns,
+        onSetJokePassword = actions.onSetJokePassword,
+        onSetInternetPassword = actions.onSetInternetPassword,
         tethering = TetheringActions(
             onSetWiredTethering = actions.onSetWiredTethering,
             onSetWifiHotspot = actions.onSetWifiHotspot,

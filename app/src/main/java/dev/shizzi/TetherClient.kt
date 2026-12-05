@@ -175,6 +175,11 @@ class TetherClient {
         service().status
     }
 
+    /** Portal mode and redirect target; see ITetherService.setPortal. */
+    suspend fun setPortal(mode: Int, port: Int): String = withContext(Dispatchers.IO) {
+        service().setPortal(mode, port)
+    }
+
     private fun verifyContract(bound: ITetherService) {
         val remote = bound.contractVersion
         check(remote == TetherService.CONTRACT_VERSION) {

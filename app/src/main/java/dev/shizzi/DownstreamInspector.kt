@@ -109,6 +109,6 @@ class DownstreamInspector(private val inspector: UpstreamInspector = UpstreamIns
         private val CONNECTED_CLIENTS_PATTERN =
             Regex("""getConnectedClientList\(\)\.size\(\):\s*(\d+)""")
 
-        private const val REFRESH_INTERVAL_MS = 10_000L
+        private const val REFRESH_INTERVAL_MS = 3_000L
     }
 }

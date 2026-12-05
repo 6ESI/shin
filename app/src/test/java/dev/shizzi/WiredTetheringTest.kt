@@ -23,9 +23,9 @@ class WiredTetheringTest {
     }
 
     @Test
-    fun `an unknown stored value reads as auto`() {
-        assertEquals(WiredTethering.AUTO, parseWiredTethering(null))
-        assertEquals(WiredTethering.AUTO, parseWiredTethering("SOMETHING"))
+    fun `an unknown stored value reads as off`() {
+        assertEquals(WiredTethering.OFF, parseWiredTethering(null))
+        assertEquals(WiredTethering.OFF, parseWiredTethering("SOMETHING"))
         assertEquals(WiredTethering.ETHERNET, parseWiredTethering("ETHERNET"))
     }
 }

@@ -26,6 +26,13 @@ interface ITetherService {
 
     int getContractVersion() = 10;
 
+    /**
+     * Portal: mode 1 keeps guests on the sign-in page, mode 0 opens the
+     * internet. Points the redirect at the hotspot's own address on port.
+     * Returns JSON with the mode and target, or an error.
+     */
+    String setPortal(int mode, int port) = 11;
+
     // Shizuku calls this on an old helper when a new version starts or the app unbinds with remove.
     void destroy() = 16777114;
 }

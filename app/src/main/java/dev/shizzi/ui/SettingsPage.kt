@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.shizzi.AppPermission
 import dev.shizzi.PermissionStatus
+import dev.shizzi.PortalPasswords
 import dev.shizzi.R
 import dev.shizzi.ShizukuState
 import dev.shizzi.SharingSetup
@@ -60,6 +61,7 @@ data class SettingsState(
     val isLogging: Boolean,
     val vpnMode: VpnMode,
     val customDns: String,
+    val portal: PortalPasswords,
     val sharing: SharingSetup,
     val isRunningDiagnostics: Boolean,
     val automation: AutomationState,
@@ -73,6 +75,8 @@ data class SettingsActions(
     val onSetLogging: (Boolean) -> Unit,
     val onSetVpnMode: (VpnMode) -> Unit,
     val onSetCustomDns: (String) -> Unit,
+    val onSetJokePassword: (String) -> Unit,
+    val onSetInternetPassword: (String) -> Unit,
     val tethering: TetheringActions,
     val onOpenLog: () -> Unit,
     val onRunProbes: () -> Unit,
@@ -129,6 +133,14 @@ private fun settingsSections(
     actions: SettingsActions,
     toasts: ToastState,
 ): List<SettingsSectionSpec> = listOf(
+    SettingsSectionSpec(PortalUiText.current().section) {
+        PortalSection(
+            passwords = state.portal,
+            onSetJokePassword = actions.onSetJokePassword,
+            onSetInternetPassword = actions.onSetInternetPassword,
+        )
+    },
+
     SettingsSectionSpec(stringResource(R.string.tethering)) {
         TetheringSection(
             sharing = state.sharing,

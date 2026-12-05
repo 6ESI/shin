@@ -71,15 +71,15 @@ class SettingsKeysTest {
     }
 
     @Test
-    fun `defaults to auto with the hotspot on`() {
-        assertEquals(SharingSetup(WiredTethering.AUTO, isWifiHotspotChosen = true), toSettings(preferencesOf()).sharing)
+    fun `defaults to wired tethering off with the hotspot on`() {
+        assertEquals(SharingSetup(WiredTethering.OFF, isWifiHotspotChosen = true), toSettings(preferencesOf()).sharing)
     }
 
     @Test
-    fun `falls back to auto when the wired tethering mode is unreadable`() {
+    fun `falls back to off when the wired tethering mode is unreadable`() {
         val stored = preferencesOf(WIRED_TETHERING to "carrier pigeon")
 
-        assertEquals(WiredTethering.AUTO, toSettings(stored).sharing.wired)
+        assertEquals(WiredTethering.OFF, toSettings(stored).sharing.wired)
     }
 
     @Test

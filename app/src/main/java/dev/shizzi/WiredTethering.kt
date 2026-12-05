@@ -9,7 +9,7 @@ enum class WiredTethering(val types: List<TetheringType>) {
 }
 
 fun parseWiredTethering(stored: String?): WiredTethering =
-    runCatching { WiredTethering.valueOf(stored.orEmpty()) }.getOrDefault(WiredTethering.AUTO)
+    runCatching { WiredTethering.valueOf(stored.orEmpty()) }.getOrDefault(WiredTethering.OFF)
 
 /** What a session shares over. With wired tethering off the hotspot is all there is, so it stays on. */
 data class SharingSetup(val wired: WiredTethering, val isWifiHotspotChosen: Boolean) {

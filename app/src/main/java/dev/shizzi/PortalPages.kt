@@ -1,0 +1,340 @@
+package dev.shizzi
+
+/**
+ * The pages guests see. Each is one self-contained HTML document: guests have
+ * no internet while they read it, so nothing loads from anywhere else. Light
+ * and dark follow the guest's phone through prefers-color-scheme.
+ *
+ * Arabic pages are right to left. Every value that mixes scripts or carries
+ * digits and punctuation (an address, a model code, a time) sits in its own
+ * <bdi> so its direction cannot reorder the text around it.
+ */
+object PortalPages {
+
+    /** What the joke page tells a guest about their own visit. */
+    data class Visit(
+        val address: String,
+        val device: GuestDevice,
+        val attempts: Int,
+        val hour: Int,
+        val minute: Int,
+    )
+
+    fun login(language: PortalLanguage, isWrong: Boolean): String {
+        val text = LoginText.of(language)
+        val error = if (isWrong) """<p class="error" role="alert">${text.wrong}</p>""" else ""
+        return page(
+            language,
+            """
+            <header class="hero">
+              <div class="ring">$WIFI_ICON</div>
+              <h1 dir="ltr">Free Public Wi-Fi</h1>
+              <p>${text.tagline}</p>
+            </header>
+            <main class="card">
+              <h2>${text.title}</h2>
+              <p class="sub">${text.description}</p>
+              <form method="post" action="/login" autocomplete="off">
+                <label for="p">${text.label}</label>
+                <input id="p" name="p" type="password" inputmode="text" required autofocus>
+                $error
+                <button type="submit">${text.connect}</button>
+              </form>
+              <p class="secure">$LOCK_ICON<span>${text.secure}</span></p>
+            </main>
+            <p class="foot">${text.terms}</p>
+            """,
+        )
+    }
+
+    fun joke(language: PortalLanguage, visit: Visit): String {
+        val text = JokeText.of(language)
+        val rows = buildList {
+            add(row(text.address, bdi(visit.address, "ltr")))
+            if (visit.device.model.isNotEmpty()) add(row(text.model, bdi(visit.device.model, "ltr")))
+            describeDevice(visit.device, language)?.let { add(row(text.type, bdi(it, text.direction))) }
+            add(row(text.time, bdi(formatTime(visit.hour, visit.minute, language), text.direction)))
+            add(row(text.attempts, bdi(countAttempts(visit.attempts, language), text.direction)))
+        }.joinToString("\n")
+
+        return page(
+            language,
+            """
+            <main class="joke">
+              <div class="media" aria-hidden="true">&#x1F639;</div>
+              <h1 class="punch">${text.punchline}</h1>
+              <section class="alert">
+                <h2>$WARNING_ICON<span>${text.weKnow}</span></h2>
+                $rows
+              </section>
+              <a class="back" href="/">${text.back}</a>
+            </main>
+            """,
+        )
+    }
+
+    fun opened(language: PortalLanguage): String {
+        val text = OpenedText.of(language)
+        return page(
+            language,
+            """
+            <header class="hero">
+              <div class="ring">$CHECK_ICON</div>
+              <h1>${text.title}</h1>
+              <p>${text.body}</p>
+            </header>
+            <p class="foot">${text.hint}</p>
+            """,
+        )
+    }
+
+    private fun page(language: PortalLanguage, body: String): String {
+        val isArabic = language == PortalLanguage.ARABIC
+        val lang = if (isArabic) "ar" else "en"
+        val dir = if (isArabic) "rtl" else "ltr"
+        return """<!doctype html>
+<html lang="$lang" dir="$dir">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Free Public Wi-Fi</title>
+<style>$STYLE</style>
+</head>
+<body>
+${body.trimIndent()}
+</body>
+</html>
+"""
+    }
+
+    private fun row(label: String, value: String) =
+        """<div class="row"><span class="label">$label</span>$value</div>"""
+
+    private fun bdi(value: String, direction: String) =
+        """<bdi class="value" dir="$direction">${escapeHtml(value)}</bdi>"""
+
+    internal fun describeDevice(device: GuestDevice, language: PortalLanguage): String? {
+        val isArabic = language == PortalLanguage.ARABIC
+        val system = device.system?.let { system ->
+            val name = if (isArabic) arabicSystemName(system) else englishSystemName(system)
+            val version = device.systemVersion
+            when {
+                version.isEmpty() -> name
+                system == GuestSystem.IPHONE || system == GuestSystem.IPAD -> "$name · iOS $version"
+                else -> "$name $version"
+            }
+        }
+        val browser = device.browser?.let { if (isArabic) arabicBrowserName(it) else englishBrowserName(it) }
+        return listOfNotNull(system, browser).joinToString(" · ").ifEmpty { null }
+    }
+
+    private fun arabicSystemName(system: GuestSystem) = when (system) {
+        GuestSystem.ANDROID -> "أندرويد"
+        GuestSystem.IPHONE -> "آيفون"
+        GuestSystem.IPAD -> "آيباد"
+        GuestSystem.WINDOWS -> "ويندوز"
+        GuestSystem.MAC -> "ماك"
+        GuestSystem.LINUX -> "لينكس"
+    }
+
+    private fun englishSystemName(system: GuestSystem) = when (system) {
+        GuestSystem.ANDROID -> "Android"
+        GuestSystem.IPHONE -> "iPhone"
+        GuestSystem.IPAD -> "iPad"
+        GuestSystem.WINDOWS -> "Windows"
+        GuestSystem.MAC -> "Mac"
+        GuestSystem.LINUX -> "Linux"
+    }
+
+    private fun arabicBrowserName(browser: GuestBrowser) = when (browser) {
+        GuestBrowser.SAMSUNG -> "متصفح سامسونج"
+        GuestBrowser.EDGE -> "إيدج"
+        GuestBrowser.OPERA -> "أوبرا"
+        GuestBrowser.FIREFOX -> "فايرفوكس"
+        GuestBrowser.CHROME -> "كروم"
+        GuestBrowser.SAFARI -> "سفاري"
+    }
+
+    private fun englishBrowserName(browser: GuestBrowser) = when (browser) {
+        GuestBrowser.SAMSUNG -> "Samsung Internet"
+        GuestBrowser.EDGE -> "Edge"
+        GuestBrowser.OPERA -> "Opera"
+        GuestBrowser.FIREFOX -> "Firefox"
+        GuestBrowser.CHROME -> "Chrome"
+        GuestBrowser.SAFARI -> "Safari"
+    }
+
+    /** 12-hour time with Western digits: "10:42 مساءً" or "10:42 PM". */
+    internal fun formatTime(hour: Int, minute: Int, language: PortalLanguage): String {
+        val twelve = if (hour % 12 == 0) 12 else hour % 12
+        val clock = "$twelve:${minute.toString().padStart(2, '0')}"
+        val isMorning = hour < 12
+        return when (language) {
+            PortalLanguage.ARABIC -> if (isMorning) "$clock صباحًا" else "$clock مساءً"
+            PortalLanguage.ENGLISH -> if (isMorning) "$clock AM" else "$clock PM"
+        }
+    }
+
+    /** Counts tries with Arabic's own forms for one, two, a few and many. */
+    internal fun countAttempts(count: Int, language: PortalLanguage): String = when (language) {
+        PortalLanguage.ARABIC -> when {
+            count <= 1 -> "مرة واحدة"
+            count == 2 -> "مرتان"
+            count <= 10 -> "$count مرات"
+            else -> "$count مرة"
+        }
+        PortalLanguage.ENGLISH -> if (count <= 1) "1 time" else "$count times"
+    }
+
+    internal fun escapeHtml(value: String): String = buildString(value.length) {
+        for (character in value) {
+            when (character) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                '"' -> append("&quot;")
+                '\'' -> append("&#39;")
+                else -> append(character)
+            }
+        }
+    }
+
+    private class LoginText(
+        val tagline: String,
+        val title: String,
+        val description: String,
+        val label: String,
+        val connect: String,
+        val wrong: String,
+        val secure: String,
+        val terms: String,
+    ) {
+        companion object {
+            fun of(language: PortalLanguage) = when (language) {
+                PortalLanguage.ARABIC -> LoginText(
+                    tagline = "إنترنت مجاني وسريع",
+                    title = "تسجيل الدخول",
+                    description = "اكتب كلمة السر للاتصال بالإنترنت",
+                    label = "كلمة السر",
+                    connect = "اتصال",
+                    wrong = "كلمة السر غير صحيحة. حاول مرة ثانية.",
+                    secure = "اتصال آمن ومشفّر",
+                    terms = "بالاتصال أنت توافق على شروط الاستخدام",
+                )
+                PortalLanguage.ENGLISH -> LoginText(
+                    tagline = "Free and fast internet",
+                    title = "Sign in",
+                    description = "Enter the password to connect",
+                    label = "Password",
+                    connect = "Connect",
+                    wrong = "Wrong password. Please try again.",
+                    secure = "Secure, encrypted connection",
+                    terms = "By connecting you agree to the terms of use",
+                )
+            }
+        }
+    }
+
+    private class JokeText(
+        val direction: String,
+        val punchline: String,
+        val weKnow: String,
+        val address: String,
+        val model: String,
+        val type: String,
+        val time: String,
+        val attempts: String,
+        val back: String,
+    ) {
+        companion object {
+            fun of(language: PortalLanguage) = when (language) {
+                PortalLanguage.ARABIC -> JokeText(
+                    direction = "rtl",
+                    punchline = "منك صدق تشتي نت مجاني؟",
+                    weKnow = "نعرف من أنت",
+                    address = "عنوانك",
+                    model = "جهازك",
+                    type = "نوع جهازك",
+                    time = "وقت دخولك",
+                    attempts = "محاولاتك",
+                    back = "رجوع",
+                )
+                PortalLanguage.ENGLISH -> JokeText(
+                    direction = "ltr",
+                    punchline = "Did you really want free Wi-Fi?",
+                    weKnow = "We know who you are",
+                    address = "Your IP",
+                    model = "Device",
+                    type = "Type",
+                    time = "Time",
+                    attempts = "Attempts",
+                    back = "Back",
+                )
+            }
+        }
+    }
+
+    private class OpenedText(val title: String, val body: String, val hint: String) {
+        companion object {
+            fun of(language: PortalLanguage) = when (language) {
+                PortalLanguage.ARABIC -> OpenedText(
+                    title = "تم الاتصال",
+                    body = "الإنترنت مفتوح الآن",
+                    hint = "إذا بقيت هذه الصفحة ظاهرة، أغلقها وابدأ التصفح.",
+                )
+                PortalLanguage.ENGLISH -> OpenedText(
+                    title = "You're connected",
+                    body = "The internet is open now",
+                    hint = "If this page stays open, close it and start browsing.",
+                )
+            }
+        }
+    }
+
+    private const val WIFI_ICON =
+        """<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>"""
+
+    private const val CHECK_ICON =
+        """<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>"""
+
+    private const val LOCK_ICON =
+        """<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>"""
+
+    private const val WARNING_ICON =
+        """<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>"""
+
+    // Colours match the approved design (model A). Dark values were checked for
+    // contrast: body text and labels pass 4.5:1 on their backgrounds.
+    private val STYLE = """
+:root{--bg:#eef1f6;--hero:#1d4ed8;--hero-fg:#ffffff;--ring:rgba(255,255,255,.18);--card:#ffffff;--card-edge:transparent;--fg:#0f172a;--sub:#475569;--field:#f8fafc;--line:#cbd5e1;--foot:#556274;--accent:#1d4ed8;--error:#b91c1c;--alert:#dc2626;--alert-bg:#fef2f2;--shadow:rgba(2,6,23,.12)}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1120;--hero:#0f1b3a;--hero-fg:#e8eefb;--ring:rgba(96,165,250,.18);--card:#121a2e;--card-edge:#24324d;--fg:#e8eefb;--sub:#9fb0c7;--field:#0b1120;--line:#2b3a55;--foot:#8595ad;--accent:#2563eb;--error:#f87171;--alert:#f87171;--alert-bg:#1a0a0a;--shadow:rgba(0,0,0,.45)}}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--fg)}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic","Noto Sans",Tahoma,sans-serif;line-height:1.5;max-width:520px;margin:0 auto}
+.hero{background:var(--hero);color:var(--hero-fg);padding:40px 24px 56px;text-align:center}
+.hero h1{margin:12px 0 4px;font-size:26px;font-weight:700}
+.hero p{margin:0;font-size:15px;opacity:.92}
+.ring{width:66px;height:66px;border-radius:50%;background:var(--ring);display:inline-flex;align-items:center;justify-content:center}
+.card{margin:-32px 20px 0;background:var(--card);border:1px solid var(--card-edge);border-radius:16px;box-shadow:0 8px 28px var(--shadow);padding:26px 22px}
+.card h2{margin:0;font-size:20px}
+.sub{margin:6px 0 18px;font-size:14px;color:var(--sub)}
+form{display:flex;flex-direction:column;gap:10px}
+label{font-size:14px;font-weight:600}
+input{height:52px;border:1.5px solid var(--line);border-radius:10px;padding:0 14px;font:inherit;font-size:17px;background:var(--field);color:var(--fg);width:100%}
+input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+button{height:54px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:inherit;font-size:17px;font-weight:700;cursor:pointer;margin-top:4px}
+.error{margin:0;color:var(--error);font-size:14px;font-weight:600}
+.secure{display:flex;align-items:center;gap:8px;margin:16px 0 0;font-size:13px;color:var(--sub)}
+.foot{margin:0;padding:22px 24px 28px;text-align:center;font-size:12px;color:var(--foot)}
+.joke{padding:20px;display:flex;flex-direction:column;gap:16px}
+.media{height:220px;border-radius:18px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:96px}
+.punch{margin:0;font-size:28px;line-height:1.35;text-align:center}
+.alert{background:var(--alert-bg);border:1.5px solid var(--alert);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:11px}
+.alert h2{display:flex;align-items:center;gap:8px;margin:0;color:var(--alert);font-size:16px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px}
+.label{color:var(--sub)}
+.value{font-weight:600;text-align:end}
+.back{height:52px;border:1.5px solid var(--line);border-radius:12px;color:var(--fg);text-decoration:none;font-weight:600;display:flex;align-items:center;justify-content:center}
+""".trimIndent().replace("\n", "")
+}

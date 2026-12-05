@@ -83,6 +83,10 @@ class TetherService : ITetherService.Stub {
         runCatching { session.status() }
             .getOrElse { failure -> sessionError("getStatus", failure) }
 
+    override fun setPortal(mode: Int, port: Int): String =
+        runCatching { session.setPortal(mode, port) }
+            .getOrElse { failure -> sessionError("setPortal", failure) }
+
     override fun setLogging(enabled: Boolean) {
         SessionLog.setEnabled(enabled)
     }

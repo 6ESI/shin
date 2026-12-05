@@ -75,6 +75,16 @@ class SessionResources(
             }
     }
 
+    /**
+     * Sets the datapath's portal mode and, when target is not empty, where it
+     * redirects HTTP. False when there is no datapath or the target was refused.
+     */
+    fun setPortal(mode: Int, target: String): Boolean {
+        val session = datapathSession ?: return false
+        session.setMode(mode.toLong())
+        return target.isEmpty() || session.setPortalTarget(target)
+    }
+
     fun bindDatapathTo(handle: Long) {
         val session = datapathSession
             ?: error("bindDatapathTo($handle): no datapath session; startDatapath must succeed first")

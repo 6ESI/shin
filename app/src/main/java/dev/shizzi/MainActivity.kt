@@ -110,6 +110,8 @@ class MainActivity : ComponentActivity() {
                             onSetLogging = viewModel::setLogging,
                             onSetVpnMode = viewModel::setVpnMode,
                             onSetCustomDns = viewModel::setCustomDns,
+                            onSetJokePassword = viewModel::setJokePassword,
+                            onSetInternetPassword = viewModel::setInternetPassword,
                             onSetWiredTethering = viewModel::setWiredTethering,
                             onSetWifiHotspot = viewModel::setWifiHotspot,
                             onRunProbes = viewModel::runProbes,

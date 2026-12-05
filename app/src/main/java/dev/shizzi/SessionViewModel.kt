@@ -106,6 +106,14 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { settingsStore.setCustomDns(servers) }
     }
 
+    fun setJokePassword(password: String) {
+        viewModelScope.launch { settingsStore.setJokePassword(password) }
+    }
+
+    fun setInternetPassword(password: String) {
+        viewModelScope.launch { settingsStore.setInternetPassword(password) }
+    }
+
     fun setWiredTethering(mode: WiredTethering) {
         viewModelScope.launch { settingsStore.setWiredTethering(mode) }
     }

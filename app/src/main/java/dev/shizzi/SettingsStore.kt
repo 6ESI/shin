@@ -27,13 +27,19 @@ data class Settings(
 
     val vpnMode: VpnMode = VpnMode.AUTO,
     val customDns: String = "",
-    val sharing: SharingSetup = SharingSetup(WiredTethering.AUTO, isWifiHotspotChosen = true),
+    val sharing: SharingSetup = SharingSetup(WiredTethering.OFF, isWifiHotspotChosen = true),
 
     val hasCompletedOnboarding: Boolean = false,
 
     val isAutomationEnabled: Boolean = false,
     val automationToken: String = "",
+
+    val jokePassword: String = DEFAULT_JOKE_PASSWORD,
+    val internetPassword: String = "",
 )
+
+/** The joke password a fresh install starts with; the internet one starts empty, which keeps the internet closed. */
+const val DEFAULT_JOKE_PASSWORD = "1234"
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
     name = "settings",
@@ -108,6 +114,14 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[AUTOMATION_TOKEN] = token }
     }
 
+    suspend fun setJokePassword(password: String) {
+        context.dataStore.edit { it[JOKE_PASSWORD] = password }
+    }
+
+    suspend fun setInternetPassword(password: String) {
+        context.dataStore.edit { it[INTERNET_PASSWORD] = password }
+    }
+
     private fun MutablePreferences.mintTokenIfAbsent() {
         if (!this[AUTOMATION_TOKEN].isNullOrEmpty()) return
 
@@ -128,6 +142,8 @@ internal val WIFI_HOTSPOT = booleanPreferencesKey("wifi_hotspot")
 internal val ONBOARDED = booleanPreferencesKey("onboarded")
 internal val AUTOMATION = booleanPreferencesKey("automation")
 internal val AUTOMATION_TOKEN = stringPreferencesKey("automation_token")
+internal val JOKE_PASSWORD = stringPreferencesKey("joke_password")
+internal val INTERNET_PASSWORD = stringPreferencesKey("internet_password")
 
 internal fun toSettings(preferences: Preferences) = Settings(
     theme = runCatching { ThemeChoice.valueOf(preferences[THEME].orEmpty()) }
@@ -146,4 +162,6 @@ internal fun toSettings(preferences: Preferences) = Settings(
     hasCompletedOnboarding = preferences[ONBOARDED] ?: false,
     isAutomationEnabled = preferences[AUTOMATION] ?: false,
     automationToken = preferences[AUTOMATION_TOKEN].orEmpty(),
+    jokePassword = preferences[JOKE_PASSWORD] ?: DEFAULT_JOKE_PASSWORD,
+    internetPassword = preferences[INTERNET_PASSWORD].orEmpty(),
 )

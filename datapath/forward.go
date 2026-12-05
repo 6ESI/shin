@@ -39,13 +39,27 @@ const (
 //
 // network reports the handle dials are pinned to. The returned mapper lets
 // the session retire UDP mappings when that changes.
-func installForwarders(netStack *stack.Stack, dialer *net.Dialer, network func() uint64) *udpMapper {
+//
+// While gate is in portal mode, new flows go to the portal instead of the
+// internet. Flows that already exist keep the path they started on.
+func installForwarders(netStack *stack.Stack, dialer *net.Dialer, network func() uint64, gate *portal) *udpMapper {
 	tcpForwarder := tcp.NewForwarder(netStack, defaultRcvWnd, maxInFlightTCP,
-		func(request *tcp.ForwarderRequest) { forwardTCP(request, dialer) })
+		func(request *tcp.ForwarderRequest) {
+			if gate != nil && gate.isActive() {
+				gate.handleTCP(request)
+				return
+			}
+			forwardTCP(request, dialer)
+		})
 	netStack.SetTransportProtocolHandler(tcp.ProtocolNumber, tcpForwarder.HandlePacket)
 
 	mapper := newUDPMapper(dialer, udpFlowTimeout, network)
-	udpForwarder := udp.NewForwarder(netStack, mapper.forward)
+	udpForwarder := udp.NewForwarder(netStack, func(request *udp.ForwarderRequest) bool {
+		if gate != nil && gate.isActive() {
+			return gate.handleUDP(request)
+		}
+		return mapper.forward(request)
+	})
 	netStack.SetTransportProtocolHandler(udp.ProtocolNumber, udpForwarder.HandlePacket)
 	return mapper
 }
