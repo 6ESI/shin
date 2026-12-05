@@ -2,6 +2,7 @@ package dev.shizzi
 
 import android.content.Context
 import android.os.SystemClock
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -34,6 +35,16 @@ class PortalController(
     private var lastPush = 0L
     private var lastClientCount = 0
 
+    /** What each guest's last password did and how many tries that were not the internet one, by address. */
+    private val outcomes = ConcurrentHashMap<String, Pair<PortalOutcome, Int>>()
+
+    /** The devices on the hotspot at the last reading, with the names they gave. */
+    @Volatile
+    private var present: List<Pair<String, String?>> = emptyList()
+    private var guestRead: Job? = null
+    private var lastGuestRead = 0L
+    private var lastListedCount = -1
+
     /** One status reading from the session. */
     @Synchronized
     fun onStatus(isConnected: Boolean, clientCount: Int) {
@@ -49,6 +60,11 @@ class PortalController(
             lastPush = now
             push()
         }
+        if (clientCount != lastListedCount || now - lastGuestRead >= GUEST_REFRESH_MS) {
+            lastListedCount = clientCount
+            lastGuestRead = now
+            refreshGuests()
+        }
     }
 
     /** Ends the portal with the session. The next session starts closed again. */
@@ -58,9 +74,50 @@ class PortalController(
         server = null
         passwordWatch?.cancel()
         passwordWatch = null
+        guestRead?.cancel()
+        guestRead = null
         mode = MODE_PORTAL
         lastPush = 0L
         lastClientCount = 0
+        lastGuestRead = 0L
+        lastListedCount = -1
+        outcomes.clear()
+        present = emptyList()
+        PortalBoard.reset()
+    }
+
+    /** The owner closed the internet from the app: every guest is back on the sign-in page. */
+    @Synchronized
+    fun closeInternet() {
+        if (mode == MODE_PORTAL) return
+        mode = MODE_PORTAL
+        SessionLog.info("portal: internet closed from the app")
+        PortalBoard.update { board -> board.copy(isInternetOpen = false) }
+        push()
+    }
+
+    private fun refreshGuests() {
+        if (guestRead?.isActive == true) return
+        guestRead = scope.launch {
+            runCatching { controller.guests() }
+                .onSuccess { found ->
+                    present = found
+                    publishGuests()
+                }
+                .onFailure { failure -> SessionLog.warn("portal: could not list the hotspot's devices: ${failure.message}") }
+        }
+    }
+
+    private fun recordOutcome(address: String, outcome: PortalOutcome) {
+        outcomes.compute(address) { _, earlier ->
+            val tries = (earlier?.second ?: 0) + if (outcome == PortalOutcome.INTERNET) 0 else 1
+            outcome to tries
+        }
+        publishGuests()
+    }
+
+    private fun publishGuests() {
+        PortalBoard.update { board -> board.copy(guests = guestRows(present, outcomes)) }
     }
 
     private fun ensureServer() {
@@ -80,9 +137,14 @@ class PortalController(
             onInternet = ::openInternet,
             guestName = ::guestNameAt,
             modelName = deviceNames::nameOf,
+            onOutcome = ::recordOutcome,
         )
         runCatching { started.start() }
-            .onSuccess { server = started }
+            .onSuccess {
+                server = started
+                PortalBoard.onCloseInternet = ::closeInternet
+                PortalBoard.update { board -> board.copy(isRunning = true, isInternetOpen = mode == MODE_INTERNET) }
+            }
             .onFailure { failure -> SessionLog.error("portal: could not serve on port ${PortalServer.PORT}: ${failure.message}") }
     }
 
@@ -97,15 +159,18 @@ class PortalController(
      * worker thread, so it may wait for the helper, but never long: the joke
      * page is drawn without a name rather than late.
      */
-    private fun guestNameAt(address: String): String? =
-        runCatching { runBlocking { withTimeout(NAME_TIMEOUT_MS) { controller.guestNames() } }[address] }
+    private fun guestNameAt(address: String): String? {
+        present.firstOrNull { (seen, _) -> seen == address }?.second?.let { return it }
+        return runCatching { runBlocking { withTimeout(NAME_TIMEOUT_MS) { controller.guestNames() } }[address] }
             .onFailure { failure -> SessionLog.warn("portal: could not read device names: ${failure.message}") }
             .getOrNull()
+    }
 
     /** A guest typed the internet password: open it for everyone on the hotspot. */
     private fun openInternet() {
         mode = MODE_INTERNET
         SessionLog.info("portal: internet password entered, opening the internet")
+        PortalBoard.update { board -> board.copy(isInternetOpen = true) }
         push()
     }
 
@@ -129,5 +194,6 @@ class PortalController(
 
         private const val PUSH_INTERVAL_MS = 5_000L
         private const val NAME_TIMEOUT_MS = 2_000L
+        private const val GUEST_REFRESH_MS = 10_000L
     }
 }

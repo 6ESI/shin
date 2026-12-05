@@ -40,6 +40,14 @@ interface ITetherService {
      */
     String getGuestNames() = 12;
 
+    /**
+     * Portal: the devices on the Wi-Fi hotspot now, as JSON
+     * {"guests": [{"address": "172.21.10.57", "name": "S10" or null}]}, or
+     * {"error": ...}. Addresses come from the hotspot interface's neighbours
+     * (ip neigh), names as in getGuestNames.
+     */
+    String getGuests() = 13;
+
     // Shizuku calls this on an old helper when a new version starts or the app unbinds with remove.
     void destroy() = 16777114;
 }

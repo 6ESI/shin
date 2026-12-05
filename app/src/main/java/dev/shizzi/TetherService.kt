@@ -88,6 +88,10 @@ class TetherService : ITetherService.Stub {
         runCatching { session.setPortal(mode, port) }
             .getOrElse { failure -> sessionError("setPortal", failure) }
 
+    override fun getGuests(): String =
+        runCatching { session.guests() }
+            .getOrElse { failure -> JSONObject().put("error", "${failure.javaClass.simpleName}: ${failure.message}").toString() }
+
     override fun getGuestNames(): String =
         runCatching {
             val log = UpstreamInspector().observeNetworkStack()

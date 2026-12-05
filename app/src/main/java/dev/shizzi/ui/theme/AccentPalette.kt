@@ -15,9 +15,9 @@ import com.materialkolor.scheme.DynamicScheme
 import com.materialkolor.scheme.SchemeExpressive
 import com.materialkolor.scheme.SchemeTonalSpot
 
-private const val DefaultSeed = 0xFF14B8A6.toInt()
+private const val DefaultSeed = 0xFF1D4ED8.toInt()
 
-// The Default swatch shows the app's own teal, which does not move with the
+// The Default swatch shows the app's own blue (model A), which does not move with the
 // active accent.
 val DefaultAccentColor = Color(DefaultSeed)
 

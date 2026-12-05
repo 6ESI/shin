@@ -421,6 +421,32 @@ class DhcpHostnameTest {
     }
 }
 
+class GuestListTest {
+
+    @Test
+    fun `reads the hotspot's neighbours, leaving out the ones the kernel gave up on`() {
+        val output = """
+            172.21.10.81 lladdr 02:00:00:00:00:02 REACHABLE
+            fe80::1 lladdr 02:00:00:00:00:02 STALE
+            172.21.10.203 lladdr 02:00:00:00:00:03 STALE
+            172.21.10.9  FAILED
+            172.21.10.57 lladdr 02:00:00:00:00:04 router DELAY
+        """.trimIndent()
+        assertEquals(listOf("172.21.10.81", "172.21.10.203", "172.21.10.57"), parseNeighbors(output))
+    }
+
+    @Test
+    fun `each device carries its cleaned name and what its passwords did`() {
+        val rows = guestRows(
+            present = listOf("172.21.10.81" to "DESKTOP-7H2K9LQ", "172.21.10.203" to "Galaxy-S10", "172.21.10.57" to null),
+            outcomes = mapOf("172.21.10.203" to (PortalOutcome.JOKE to 3)),
+        )
+        assertEquals(PortalGuestRow("172.21.10.81", null), rows[0])
+        assertEquals(PortalGuestRow("172.21.10.203", "Galaxy S10", PortalOutcome.JOKE, 3), rows[1])
+        assertEquals(PortalGuestRow("172.21.10.57", null), rows[2])
+    }
+}
+
 class DeviceNamesTest {
 
     private val table = "SM-A546E\tGalaxy A54 5G\nSM-A546E\tsomething later\nbroken line\n2201117TG\tRedmi Note 11\n"

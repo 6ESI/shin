@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home screen of the portal build (model A). Arabic in values-ar/strings_home.xml. -->
+<resources>
+    <string name="home_title_off">Portal is off</string>
+    <string name="home_title_starting">Starting…</string>
+    <string name="home_title_portal">Portal is on</string>
+    <string name="home_title_open">Internet is open</string>
+    <string name="home_sub_off">Turn it on so guests see the sign-in page</string>
+    <string name="home_sub_starting">Turning on the hotspot and the sign-in page</string>
+    <string name="home_sub_portal">Guests see the sign-in page</string>
+    <string name="home_sub_open">Everyone connected has internet now</string>
+
+    <string name="home_start">Start the portal</string>
+    <string name="home_start_hint">Turns on the hotspot and the sign-in page</string>
+    <string name="home_stop">Stop the portal</string>
+    <string name="home_stop_short">Stop</string>
+    <string name="home_close_internet">Close internet</string>
+    <string name="home_internet_closed">Internet is closed</string>
+    <string name="home_internet_closed_hint">It opens when someone types the internet password</string>
+    <string name="home_internet_open">Internet is open for everyone</string>
+    <string name="home_internet_open_hint">You can close it at any time</string>
+
+    <string name="home_shizuku_running">Shizuku is running</string>
+    <string name="home_connected_count">Connected: %1$d</string>
+
+    <string name="home_safety_title">Wireless debugging is on</string>
+    <string name="home_safety_body">Anyone on your network can take over your phone. Don\'t let strangers join until this is fixed.</string>
+
+    <string name="home_guests">Connected now</string>
+    <string name="home_guests_empty">No one is connected</string>
+    <string name="home_guest_no_name">No name</string>
+    <string name="home_guest_waiting">Not typed yet</string>
+    <string name="home_guest_saw_joke">Saw the joke</string>
+    <plurals name="home_guest_wrong">
+        <item quantity="one">Wrong %d time</item>
+        <item quantity="other">Wrong %d times</item>
+    </plurals>
+    <string name="home_guest_online">Online</string>
+
+    <string name="home_passwords">Passwords</string>
+    <string name="home_edit">Edit</string>
+    <string name="home_joke_password">Joke password</string>
+    <string name="home_internet_password">Internet password</string>
+    <string name="home_password_off">Off</string>
+</resources>

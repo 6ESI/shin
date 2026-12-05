@@ -275,13 +275,39 @@ class TetherSession(private val context: Context) {
         }.toString()
     }
 
-    /** The IPv4 address the phone holds on its Wi-Fi hotspot, if it is up. */
-    private fun hotspotAddress(): String? {
+    /**
+     * The devices on the Wi-Fi hotspot now and the names they gave when they
+     * joined; see ITetherService.getGuests. Empty when no hotspot is up.
+     */
+    fun guests(): String {
+        val addresses = wifiHotspotInterfaces().flatMap { name ->
+            val shown = inspector.observeNeighbors(name)
+            if (shown.didTimeout) emptyList() else parseNeighbors(shown.rawOutput)
+        }.distinct()
+        val names = if (addresses.isEmpty()) {
+            emptyMap()
+        } else {
+            val log = inspector.observeNetworkStack()
+            if (log.didTimeout) emptyMap() else parseDhcpHostnames(log.rawOutput)
+        }
+        val guests = JSONArray()
+        for (address in addresses) {
+            guests.put(JSONObject().put("address", address).put("name", names[address] ?: JSONObject.NULL))
+        }
+        return JSONObject().put("guests", guests).toString()
+    }
+
+    private fun wifiHotspotInterfaces(): Set<String> {
         val tethered = inspector.observe()
-        if (tethered.didTimeout) return null
+        if (tethered.didTimeout) return emptySet()
         return typedTetheredInterfacesOrGuess(tethered.rawOutput)
             .filterValues { type -> type == TetheringType.WIFI }
             .keys
+    }
+
+    /** The IPv4 address the phone holds on its Wi-Fi hotspot, if it is up. */
+    private fun hotspotAddress(): String? {
+        return wifiHotspotInterfaces()
             .firstNotNullOfOrNull { name ->
                 val shown = inspector.observeInterface(name)
                 if (shown.didTimeout) null else parseHotspotAddress(shown.rawOutput)

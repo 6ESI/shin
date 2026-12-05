@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dev.shizzi.ui.DiagnosticsToast
@@ -125,13 +127,19 @@ private fun ScreenBody(screen: Screen, context: ScreenContext) {
 private fun HomeRoute(context: ScreenContext) {
     val actions = context.actions
 
+    val board by PortalBoard.state.collectAsState()
+    val settings = context.state.settings
+
     HomePage(
         state = context.state.session,
+        board = board,
+        passwords = PortalPasswords(settings.jokePassword, settings.internetPassword),
         actions = HomeActions(
             onToggle = actions.onToggle,
             onCancel = actions.onCancel,
             onOpenSettings = { context.navigation.open(Screen.SETTINGS) },
             onOpenEasterEgg = { context.navigation.open(Screen.EASTER_EGG) },
+            onCloseInternet = PortalBoard::closeInternet,
         ),
     )
 }

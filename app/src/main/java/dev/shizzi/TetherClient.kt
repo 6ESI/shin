@@ -181,6 +181,17 @@ class TetherClient {
         service().setPortal(mode, port)
     }
 
+    /** The hotspot's devices now, as (address, host name or null); see ITetherService.getGuests. */
+    suspend fun guests(): List<Pair<String, String?>> = withContext(Dispatchers.IO) {
+        val json = JSONObject(service().guests)
+        if (json.has("error")) error(json.getString("error"))
+        val list = json.getJSONArray("guests")
+        List(list.length()) { index ->
+            val guest = list.getJSONObject(index)
+            guest.getString("address") to guest.optString("name").takeIf { !guest.isNull("name") && it.isNotEmpty() }
+        }
+    }
+
     /** Host names of the hotspot's devices by IPv4 address; see ITetherService.getGuestNames. */
     suspend fun guestNames(): Map<String, String> = withContext(Dispatchers.IO) {
         val json = JSONObject(service().guestNames)

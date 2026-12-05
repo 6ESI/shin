@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- الشاشة الرئيسية. لا يبدأ أي نص بكلمة لاتينية: أندرويد يختار اتجاه السطر من أول حرف. -->
+<resources>
+    <string name="home_title_off">البوابة مطفّية</string>
+    <string name="home_title_starting">جاري التشغيل…</string>
+    <string name="home_title_portal">البوابة شغّالة</string>
+    <string name="home_title_open">الإنترنت مفتوح</string>
+    <string name="home_sub_off">شغّلها عشان يشوف الضيوف صفحة الدخول</string>
+    <string name="home_sub_starting">تشتغل نقطة الاتصال وصفحة الدخول</string>
+    <string name="home_sub_portal">الضيوف يشوفون صفحة الدخول</string>
+    <string name="home_sub_open">كل المتصلين عندهم إنترنت الحين</string>
+
+    <string name="home_start">تشغيل البوابة</string>
+    <string name="home_start_hint">تشغّل نقطة الاتصال وتفتح صفحة الدخول</string>
+    <string name="home_stop">إيقاف البوابة</string>
+    <string name="home_stop_short">إيقاف</string>
+    <string name="home_close_internet">قفل الإنترنت</string>
+    <string name="home_internet_closed">الإنترنت مقفول</string>
+    <string name="home_internet_closed_hint">ينفتح لما أحد يكتب كلمة سر الإنترنت</string>
+    <string name="home_internet_open">الإنترنت مفتوح للكل</string>
+    <string name="home_internet_open_hint">تقدر تقفله في أي وقت</string>
+
+    <string name="home_shizuku_running">خدمة Shizuku شغّالة</string>
+    <string name="home_connected_count">المتصلين: %1$d</string>
+
+    <string name="home_safety_title">التصحيح اللاسلكي شغّال</string>
+    <string name="home_safety_body">أي أحد متصل بشبكتك يقدر يتحكم بجوالك. لا تخلّي غرباء يتصلون لين نحل هذي المشكلة.</string>
+
+    <string name="home_guests">المتصلين الحين</string>
+    <string name="home_guests_empty">ما في أحد متصل</string>
+    <string name="home_guest_no_name">بدون اسم</string>
+    <string name="home_guest_waiting">ما كتب شي</string>
+    <string name="home_guest_saw_joke">شاف النكتة</string>
+    <plurals name="home_guest_wrong">
+        <item quantity="zero">غلط %d مرة</item>
+        <item quantity="one">غلط مرة</item>
+        <item quantity="two">غلط مرتين</item>
+        <item quantity="few">غلط %d مرات</item>
+        <item quantity="many">غلط %d مرة</item>
+        <item quantity="other">غلط %d مرة</item>
+    </plurals>
+    <string name="home_guest_online">عنده إنترنت</string>
+
+    <string name="home_passwords">كلمات السر</string>
+    <string name="home_edit">تعديل</string>
+    <string name="home_joke_password">كلمة سر النكتة</string>
+    <string name="home_internet_password">كلمة سر الإنترنت</string>
+    <string name="home_password_off">متوقفة</string>
+</resources>

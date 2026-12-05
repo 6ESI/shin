@@ -60,8 +60,12 @@ android {
 
         minSdk = 30
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.6.0-portal.1"
+        versionCode = 9
+        versionName = "0.6.0-portal.2"
+
+        // English and Arabic only: the app is the owner's, and leaving the
+        // libraries' other languages out keeps the download small.
+        resourceConfigurations += listOf("en", "ar")
 
         buildConfigField("int", "SERVICE_BUILD_ID", "${sourceFingerprint(projectDir)}")
 
@@ -123,6 +127,12 @@ android {
         compose = true
         aidl = true
         buildConfig = true
+    }
+
+    // Lists English and Arabic to Android, so the phone's Settings > Apps >
+    // shin > Language can show the app in Arabic while the phone stays English.
+    androidResources {
+        generateLocaleConfig = true
     }
 
     packaging {
