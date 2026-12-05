@@ -13,6 +13,9 @@ local.properties
 # gomobile output: the AAR is a build product of /datapath, rebuilt by Gradle.
 /app/libs/*.aar
 
+# Device-name table, built by CI from Google Play's device list (scripts/device_names.sh).
+/app/src/main/assets/device_names.tsv
+
 # Release signing. The key and its passwords never enter the repository: the
 # signing identity is what proves an update came from us, and a key in git is
 # a key everyone has. CI supplies these from secrets; keep your own backup

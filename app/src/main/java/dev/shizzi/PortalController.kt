@@ -5,6 +5,8 @@ import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 /**
  * Runs the portal alongside a session: the sign-in server, the datapath's mode,
@@ -19,6 +21,7 @@ class PortalController(
 ) {
 
     private val alerts = ConnectionAlerts(context)
+    private val deviceNames = DeviceNames.fromAssets(context)
 
     @Volatile
     private var mode = MODE_PORTAL
@@ -71,7 +74,13 @@ class PortalController(
             }
         }
 
-        val started = PortalServer(PortalServer.PORT, passwords = { passwords }, onInternet = ::openInternet)
+        val started = PortalServer(
+            PortalServer.PORT,
+            passwords = { passwords },
+            onInternet = ::openInternet,
+            guestName = ::guestNameAt,
+            modelName = deviceNames::nameOf,
+        )
         runCatching { started.start() }
             .onSuccess { server = started }
             .onFailure { failure -> SessionLog.error("portal: could not serve on port ${PortalServer.PORT}: ${failure.message}") }
@@ -82,6 +91,16 @@ class PortalController(
         lastClientCount = clientCount
         if (joined > 0) alerts.announce(joined, clientCount)
     }
+
+    /**
+     * The name the device at [address] gave the hotspot. Runs on a portal
+     * worker thread, so it may wait for the helper, but never long: the joke
+     * page is drawn without a name rather than late.
+     */
+    private fun guestNameAt(address: String): String? =
+        runCatching { runBlocking { withTimeout(NAME_TIMEOUT_MS) { controller.guestNames() } }[address] }
+            .onFailure { failure -> SessionLog.warn("portal: could not read device names: ${failure.message}") }
+            .getOrNull()
 
     /** A guest typed the internet password: open it for everyone on the hotspot. */
     private fun openInternet() {
@@ -109,5 +128,6 @@ class PortalController(
         const val MODE_PORTAL = 1
 
         private const val PUSH_INTERVAL_MS = 5_000L
+        private const val NAME_TIMEOUT_MS = 2_000L
     }
 }

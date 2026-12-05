@@ -11,22 +11,31 @@ package dev.shizzi
  */
 object PortalPages {
 
-    /** What the joke page tells a guest about their own visit. */
+    /**
+     * What the joke page tells a guest about their own visit. [name] is what
+     * their device called itself when it joined, already cleaned by
+     * [guestNameOf]; [modelName] is the name their model is sold under, or the
+     * model code when the built-in list does not know it.
+     */
     data class Visit(
         val address: String,
         val device: GuestDevice,
         val attempts: Int,
         val hour: Int,
         val minute: Int,
+        val name: String? = null,
+        val modelName: String = device.model,
     )
 
-    fun login(language: PortalLanguage, isWrong: Boolean): String {
+    fun login(language: PortalLanguage, isWrong: Boolean, theme: PortalTheme? = null): String {
         val text = LoginText.of(language)
         val error = if (isWrong) """<p class="error" role="alert">${text.wrong}</p>""" else ""
         return page(
             language,
+            theme,
             """
             <header class="hero">
+              ${tools(language, theme)}
               <div class="ring">$WIFI_ICON</div>
               <h1 dir="ltr">Free Public Wi-Fi</h1>
               <p>${text.tagline}</p>
@@ -34,7 +43,7 @@ object PortalPages {
             <main class="card">
               <h2>${text.title}</h2>
               <p class="sub">${text.description}</p>
-              <form method="post" action="/login" autocomplete="off">
+              <form method="post" action="/login?${choiceQuery(language, theme)}" autocomplete="off">
                 <label for="p">${text.label}</label>
                 <input id="p" name="p" type="password" inputmode="text" required autofocus>
                 $error
@@ -47,11 +56,13 @@ object PortalPages {
         )
     }
 
-    fun joke(language: PortalLanguage, visit: Visit): String {
+    fun joke(language: PortalLanguage, visit: Visit, theme: PortalTheme? = null): String {
         val text = JokeText.of(language)
+        val call = guestCallOf(visit.name, visit.device, visit.modelName)
         val rows = buildList {
             add(row(text.address, bdi(visit.address, "ltr")))
-            if (visit.device.model.isNotEmpty()) add(row(text.model, bdi(visit.device.model, "ltr")))
+            visit.name?.let { add(row(text.name, bdi(it, "ltr"))) }
+            if (visit.modelName.isNotEmpty()) add(row(text.model, bdi(visit.modelName, "ltr")))
             describeDevice(visit.device, language)?.let { add(row(text.type, bdi(it, text.direction))) }
             add(row(text.time, bdi(formatTime(visit.hour, visit.minute, language), text.direction)))
             add(row(text.attempts, bdi(countAttempts(visit.attempts, language), text.direction)))
@@ -59,24 +70,26 @@ object PortalPages {
 
         return page(
             language,
+            theme,
             """
             <main class="joke">
               <div class="media" aria-hidden="true">&#x1F639;</div>
               <h1 class="punch">${text.punchline}</h1>
               <section class="alert">
-                <h2>$WARNING_ICON<span>${text.weKnow}</span></h2>
+                <h2>$WARNING_ICON<span>${text.weKnow}${callText(call, language)}</span></h2>
                 $rows
               </section>
-              <a class="back" href="/">${text.back}</a>
+              <a class="back" href="/?${choiceQuery(language, theme)}">${text.back}</a>
             </main>
             """,
         )
     }
 
-    fun opened(language: PortalLanguage): String {
+    fun opened(language: PortalLanguage, theme: PortalTheme? = null): String {
         val text = OpenedText.of(language)
         return page(
             language,
+            theme,
             """
             <header class="hero">
               <div class="ring">$CHECK_ICON</div>
@@ -88,12 +101,60 @@ object PortalPages {
         )
     }
 
-    private fun page(language: PortalLanguage, body: String): String {
+    /**
+     * What follows "نعرف من أنت" / "We know who you are": the guest's device
+     * name, "owner of" their iPhone or model, or nothing. Values a device sent
+     * sit in their own <bdi>, so a Latin name cannot reorder the Arabic around it.
+     */
+    internal fun callText(call: GuestCall, language: PortalLanguage): String {
+        val isArabic = language == PortalLanguage.ARABIC
+        return when (call) {
+            is GuestCall.Name -> if (isArabic) " يا ${plainBdi(call.name)}" else ", ${plainBdi(call.name)}"
+            is GuestCall.Apple -> {
+                val isPad = call.system == GuestSystem.IPAD
+                when {
+                    isArabic && isPad -> " يا صاحب الآيباد"
+                    isArabic -> " يا صاحب الآيفون"
+                    isPad -> ", iPad owner"
+                    else -> ", iPhone owner"
+                }
+            }
+            is GuestCall.Model -> if (isArabic) " يا صاحب ${plainBdi(call.model)}" else ", ${plainBdi(call.model)} owner"
+            GuestCall.Nobody -> ""
+        }
+    }
+
+    private fun plainBdi(value: String) = "<bdi>${escapeHtml(value)}</bdi>"
+
+    /**
+     * The two buttons at the top of the sign-in page: dark or light, and the
+     * other language. They are plain links, so they work without scripts; the
+     * server remembers the pick in a cookie. Both theme links are in the page
+     * and the stylesheet shows the one that switches away from what the guest
+     * sees now, whether that came from their phone or from an earlier pick.
+     */
+    private fun tools(language: PortalLanguage, theme: PortalTheme?): String {
+        val text = ToolsText.of(language)
+        val other = if (language == PortalLanguage.ARABIC) PortalLanguage.ENGLISH else PortalLanguage.ARABIC
+        val otherDir = if (other == PortalLanguage.ARABIC) "rtl" else "ltr"
+        return """<div class="tools">""" +
+            """<a class="pill icon to-dark" href="/?${choiceQuery(language, PortalTheme.DARK)}" aria-label="${text.toDark}" title="${text.toDark}">$MOON_ICON</a>""" +
+            """<a class="pill icon to-light" href="/?${choiceQuery(language, PortalTheme.LIGHT)}" aria-label="${text.toLight}" title="${text.toLight}">$SUN_ICON</a>""" +
+            """<a class="pill" href="/?${choiceQuery(other, theme)}" lang="${other.key}" dir="$otherDir" hreflang="${other.key}">${text.otherLanguage}</a>""" +
+            """</div>"""
+    }
+
+    /** The query that carries the guest's pick to the next page, escaped for an attribute. */
+    private fun choiceQuery(language: PortalLanguage, theme: PortalTheme?): String =
+        "lang=${language.key}" + theme?.let { "&amp;theme=${it.key}" }.orEmpty()
+
+    private fun page(language: PortalLanguage, theme: PortalTheme?, body: String): String {
         val isArabic = language == PortalLanguage.ARABIC
         val lang = if (isArabic) "ar" else "en"
         val dir = if (isArabic) "rtl" else "ltr"
+        val picked = theme?.let { """ data-theme="${it.key}"""" }.orEmpty()
         return """<!doctype html>
-<html lang="$lang" dir="$dir">
+<html lang="$lang" dir="$dir"$picked>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -241,6 +302,7 @@ ${body.trimIndent()}
         val punchline: String,
         val weKnow: String,
         val address: String,
+        val name: String,
         val model: String,
         val type: String,
         val time: String,
@@ -254,7 +316,8 @@ ${body.trimIndent()}
                     punchline = "منك صدق تشتي نت مجاني؟",
                     weKnow = "نعرف من أنت",
                     address = "عنوانك",
-                    model = "جهازك",
+                    name = "اسم جهازك",
+                    model = "موديل جهازك",
                     type = "نوع جهازك",
                     time = "وقت دخولك",
                     attempts = "محاولاتك",
@@ -265,12 +328,22 @@ ${body.trimIndent()}
                     punchline = "Did you really want free Wi-Fi?",
                     weKnow = "We know who you are",
                     address = "Your IP",
-                    model = "Device",
+                    name = "Device name",
+                    model = "Model",
                     type = "Type",
                     time = "Time",
                     attempts = "Attempts",
                     back = "Back",
                 )
+            }
+        }
+    }
+
+    private class ToolsText(val toDark: String, val toLight: String, val otherLanguage: String) {
+        companion object {
+            fun of(language: PortalLanguage) = when (language) {
+                PortalLanguage.ARABIC -> ToolsText(toDark = "الوضع الداكن", toLight = "الوضع الفاتح", otherLanguage = "English")
+                PortalLanguage.ENGLISH -> ToolsText(toDark = "Dark mode", toLight = "Light mode", otherLanguage = "عربي")
             }
         }
     }
@@ -304,11 +377,27 @@ ${body.trimIndent()}
     private const val WARNING_ICON =
         """<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>"""
 
+    private const val MOON_ICON =
+        """<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>"""
+
+    private const val SUN_ICON =
+        """<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>"""
+
+    private const val LIGHT_COLOURS =
+        "--bg:#eef1f6;--hero:#1d4ed8;--hero-fg:#ffffff;--ring:rgba(255,255,255,.18);--card:#ffffff;--card-edge:transparent;--fg:#0f172a;--sub:#475569;--field:#f8fafc;--line:#cbd5e1;--foot:#556274;--accent:#1d4ed8;--error:#b91c1c;--alert:#dc2626;--alert-bg:#fef2f2;--shadow:rgba(2,6,23,.12)"
+
+    private const val DARK_COLOURS =
+        "--bg:#0b1120;--hero:#0f1b3a;--hero-fg:#e8eefb;--ring:rgba(96,165,250,.18);--card:#121a2e;--card-edge:#24324d;--fg:#e8eefb;--sub:#9fb0c7;--field:#0b1120;--line:#2b3a55;--foot:#8595ad;--accent:#2563eb;--error:#f87171;--alert:#f87171;--alert-bg:#1a0a0a;--shadow:rgba(0,0,0,.45)"
+
     // Colours match the approved design (model A). Dark values were checked for
-    // contrast: body text and labels pass 4.5:1 on their backgrounds.
+    // contrast: body text and labels pass 4.5:1 on their backgrounds. The page
+    // follows the phone unless the guest picked a look with the page's button,
+    // which sets data-theme on <html> and wins over the phone either way.
     private val STYLE = """
-:root{--bg:#eef1f6;--hero:#1d4ed8;--hero-fg:#ffffff;--ring:rgba(255,255,255,.18);--card:#ffffff;--card-edge:transparent;--fg:#0f172a;--sub:#475569;--field:#f8fafc;--line:#cbd5e1;--foot:#556274;--accent:#1d4ed8;--error:#b91c1c;--alert:#dc2626;--alert-bg:#fef2f2;--shadow:rgba(2,6,23,.12)}
-@media (prefers-color-scheme:dark){:root{--bg:#0b1120;--hero:#0f1b3a;--hero-fg:#e8eefb;--ring:rgba(96,165,250,.18);--card:#121a2e;--card-edge:#24324d;--fg:#e8eefb;--sub:#9fb0c7;--field:#0b1120;--line:#2b3a55;--foot:#8595ad;--accent:#2563eb;--error:#f87171;--alert:#f87171;--alert-bg:#1a0a0a;--shadow:rgba(0,0,0,.45)}}
+:root{$LIGHT_COLOURS}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){$DARK_COLOURS}}
+:root[data-theme=dark]{$DARK_COLOURS;color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--bg);color:var(--fg)}
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic","Noto Sans",Tahoma,sans-serif;line-height:1.5;max-width:520px;margin:0 auto}
@@ -316,6 +405,14 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic","N
 .hero h1{margin:12px 0 4px;font-size:26px;font-weight:700}
 .hero p{margin:0;font-size:15px;opacity:.92}
 .ring{width:66px;height:66px;border-radius:50%;background:var(--ring);display:inline-flex;align-items:center;justify-content:center}
+.tools{display:flex;justify-content:flex-end;gap:8px;margin:-26px -10px 14px}
+.pill{min-width:44px;height:44px;padding:0 16px;border-radius:22px;background:var(--ring);color:var(--hero-fg);display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-size:14px;font-weight:700}
+.pill.icon{padding:0}
+.pill:focus-visible{outline:2px solid var(--hero-fg);outline-offset:2px}
+.to-light{display:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .to-dark{display:none}:root:not([data-theme=light]) .to-light{display:inline-flex}}
+:root[data-theme=dark] .to-dark{display:none}
+:root[data-theme=dark] .to-light{display:inline-flex}
 .card{margin:-32px 20px 0;background:var(--card);border:1px solid var(--card-edge);border-radius:16px;box-shadow:0 8px 28px var(--shadow);padding:26px 22px}
 .card h2{margin:0;font-size:20px}
 .sub{margin:6px 0 18px;font-size:14px;color:var(--sub)}

@@ -77,6 +77,20 @@ jobs:
           CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi24-clang"
           CGO_ENABLED=1 GOOS=android GOARCH=arm GOARM=7 CC="$CC" go vet ./...
 
+      - name: Device names
+        # Google Play's public list of Android devices, turned into the table
+        # the joke page uses to call a guest by their phone's name (SM-A546E ->
+        # Galaxy A54 5G). Fetched here so it never costs the owner's own data.
+        # Without it the app still builds and shows model codes.
+        run: |
+          mkdir -p app/src/main/assets
+          if curl -fsSL --retry 3 -o "$RUNNER_TEMP/devices.csv" \
+              https://storage.googleapis.com/play_public/supported_devices.csv; then
+            bash scripts/device_names.sh "$RUNNER_TEMP/devices.csv" app/src/main/assets/device_names.tsv
+          else
+            echo "::warning title=Device names::could not download Google Play's device list; model codes will show as they are"
+          fi
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
 

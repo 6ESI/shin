@@ -41,7 +41,50 @@ fun judgePassword(typed: String, passwords: PortalPasswords): PortalOutcome {
 }
 
 /** The language a guest's page is written in. */
-enum class PortalLanguage { ARABIC, ENGLISH }
+enum class PortalLanguage(val key: String) { ARABIC("ar"), ENGLISH("en") }
+
+/** A look the guest picked on the page; none means it follows their phone. */
+enum class PortalTheme(val key: String) { LIGHT("light"), DARK("dark") }
+
+/** The language and look one page is drawn in. */
+data class PageChoice(val language: PortalLanguage, val theme: PortalTheme? = null)
+
+/**
+ * What the guest picked with the page's own buttons wins: first in the link
+ * they followed, then in the cookie it left. Otherwise the language comes from
+ * their phone and the look follows their phone.
+ */
+fun pageChoiceOf(query: String, cookieHeader: String?, acceptLanguage: String?): PageChoice {
+    val language = queryParam(query, "lang")?.let(::languageOfKey)
+        ?: cookieValue(cookieHeader, "lang")?.let(::languageOfKey)
+        ?: portalLanguageOf(acceptLanguage)
+    val theme = queryParam(query, "theme")?.let(::themeOfKey)
+        ?: cookieValue(cookieHeader, "theme")?.let(::themeOfKey)
+    return PageChoice(language, theme)
+}
+
+/** The Set-Cookie values that remember what the link asked for, so later pages keep it. */
+fun rememberedChoice(query: String): List<String> = buildList {
+    queryParam(query, "lang")?.let(::languageOfKey)?.let { add("lang=${it.key}; Path=/; Max-Age=$YEAR_SECONDS; SameSite=Lax") }
+    queryParam(query, "theme")?.let(::themeOfKey)?.let { add("theme=${it.key}; Path=/; Max-Age=$YEAR_SECONDS; SameSite=Lax") }
+}
+
+private const val YEAR_SECONDS = 31_536_000
+
+private fun languageOfKey(key: String) = PortalLanguage.entries.firstOrNull { it.key == key }
+
+private fun themeOfKey(key: String) = PortalTheme.entries.firstOrNull { it.key == key }
+
+internal fun queryParam(query: String, name: String): String? =
+    query.split('&').firstNotNullOfOrNull { pair ->
+        if (pair.substringBefore('=') == name) pair.substringAfter('=', "") else null
+    }
+
+internal fun cookieValue(header: String?, name: String): String? =
+    header.orEmpty().split(';').firstNotNullOfOrNull { part ->
+        val cookie = part.trim()
+        if (cookie.substringBefore('=') == name) cookie.substringAfter('=', "") else null
+    }
 
 /**
  * Picks the guest's language from their browser's Accept-Language header: the
@@ -121,3 +164,72 @@ private fun androidModelOf(userAgent: String): String {
         else -> ""
     }
 }
+
+/**
+ * Turns the name a device gave the hotspot when it joined (its DHCP host name)
+ * into one to call the guest by: dashes and underscores become spaces, so
+ * Galaxy-A54-5G reads Galaxy A54 5G. Names a device makes up by itself say
+ * nothing about its owner and count as no name: Windows' DESKTOP-7H2K9LQ, old
+ * Android's android-1a2b3c4d, and a bare iPhone or iPad. Anything that is not
+ * plain letters, digits and a few separators is dropped too.
+ */
+fun guestNameOf(hostname: String?): String? {
+    val raw = hostname?.trim().orEmpty()
+    if (!PLAIN_HOST_NAME.matches(raw)) return null
+    if (GENERATED_HOST_NAMES.any { pattern -> pattern.matches(raw) }) return null
+    return raw.replace('-', ' ').replace('_', ' ').replace(SPACES, " ").trim().ifEmpty { null }
+}
+
+private val PLAIN_HOST_NAME = Regex("""[\p{L}\p{N}][\p{L}\p{N} ._'-]{0,39}""")
+private val SPACES = Regex(" {2,}")
+private val GENERATED_HOST_NAMES = listOf(
+    Regex("""(?i)(desktop|laptop|win|pc)-[a-z0-9]{5,}"""),
+    Regex("""(?i)android[-_][0-9a-f]{6,}"""),
+    Regex("""(?i)iphone|ipad|ipod|localhost|unknown|null|none"""),
+)
+
+/** How the joke page calls the guest. */
+sealed interface GuestCall {
+    /** By the name their device gave: "يا Ahmed". */
+    data class Name(val name: String) : GuestCall
+
+    /** As the owner of an Apple device, which never names its model. */
+    data class Apple(val system: GuestSystem) : GuestCall
+
+    /** As the owner of their model, by the name it is sold under when known. */
+    data class Model(val model: String) : GuestCall
+
+    /** Nothing to call them by: the heading stays as it is. */
+    object Nobody : GuestCall
+}
+
+/** The name first, then an iPhone or iPad, then the model, else nothing. */
+fun guestCallOf(name: String?, device: GuestDevice, modelName: String): GuestCall {
+    val system = device.system
+    return when {
+        name != null -> GuestCall.Name(name)
+        system != null && (system == GuestSystem.IPHONE || system == GuestSystem.IPAD) -> GuestCall.Apple(system)
+        modelName.isNotEmpty() -> GuestCall.Model(modelName)
+        else -> GuestCall.Nobody
+    }
+}
+
+private val DHCP_LEASE = Regex("""netAddr: (\d{1,3}(?:\.\d{1,3}){3})/\d+, expTime: -?\d+,\s*hostname: ([^\s,]*)""")
+
+/**
+ * Host names by IPv4 address, read from the hotspot's DHCP server log as
+ * `dumpsys network_stack` prints it. The log runs oldest to newest, so a later
+ * lease for the same address replaces an earlier one, and a lease without a
+ * name clears it: the address may have gone to another device.
+ */
+fun parseDhcpHostnames(log: String): Map<String, String> {
+    val names = LinkedHashMap<String, String>()
+    for (match in DHCP_LEASE.findAll(log)) {
+        val (address, hostname) = match.destructured
+        if (hostname.isEmpty() || hostname == "null") names.remove(address) else names[address] = hostname
+    }
+    return names
+}
+
+/** A guest's address as the socket reports it, without the IPv4-mapped IPv6 prefix. */
+fun plainGuestAddress(address: String): String = address.removePrefix("::ffff:")

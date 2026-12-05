@@ -34,6 +34,9 @@ class UpstreamInspector(private val deadlineMs: Long = DEFAULT_DEADLINE_MS) {
 
     fun observeInterface(name: String): UpstreamObservation = runCommand(listOf("ip", "addr", "show", name))
 
+    /** The network stack's state and logs, which include the hotspot DHCP server's leases. */
+    fun observeNetworkStack(): UpstreamObservation = run("network_stack")
+
     fun observeNeighbors(name: String): UpstreamObservation = runCommand(listOf("ip", "neigh", "show", "dev", name))
 
     private fun run(service: String): UpstreamObservation = runCommand(listOf("dumpsys", service))

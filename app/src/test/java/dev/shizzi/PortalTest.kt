@@ -279,6 +279,42 @@ class PortalServerTest {
     }
 
     @Test
+    fun `the page's buttons switch language and look and are remembered`() {
+        val picked = read("GET /?lang=en&theme=dark HTTP/1.1\r\nHost: x\r\nAccept-Language: ar\r\n\r\n")!!
+        val response = String(server.respond(picked, "192.168.43.20"), Charsets.UTF_8)
+        assertTrue(response.contains("Set-Cookie: lang=en; Path=/"))
+        assertTrue(response.contains("Set-Cookie: theme=dark; Path=/"))
+        assertTrue(response.contains("""<html lang="en" dir="ltr" data-theme="dark">"""))
+
+        val later = read("GET / HTTP/1.1\r\nHost: x\r\nAccept-Language: ar\r\nCookie: lang=en; theme=dark\r\n\r\n")!!
+        val next = String(server.respond(later, "192.168.43.20"), Charsets.UTF_8)
+        assertFalse(next.contains("Set-Cookie"))
+        assertTrue(next.contains("""<html lang="en" dir="ltr" data-theme="dark">"""))
+    }
+
+    @Test
+    fun `the joke page calls the guest by their device's name or model`() {
+        val named = PortalServer(
+            port = 0,
+            passwords = { PortalPasswords(joke = "1234", internet = "") },
+            onInternet = {},
+            guestName = { address -> if (address == "172.21.10.57") "Galaxy-A54" else null },
+            modelName = { model -> if (model == "SM-A546E") "Galaxy A54 5G" else null },
+        )
+        val body = "p=1234"
+        val request = read(
+            "POST /login HTTP/1.1\r\nHost: x\r\nAccept-Language: ar\r\n" +
+                "User-Agent: Mozilla/5.0 (Linux; Android 14; SM-A546E) Chrome/120\r\n" +
+                "Content-Length: ${body.length}\r\n\r\n$body",
+        )!!
+        val byName = String(named.respond(request, "::ffff:172.21.10.57"), Charsets.UTF_8)
+        assertTrue(byName.contains("نعرف من أنت يا <bdi>Galaxy A54</bdi>"))
+
+        val byModel = String(named.respond(request, "172.21.10.99"), Charsets.UTF_8)
+        assertTrue(byModel.contains("نعرف من أنت يا صاحب <bdi>Galaxy A54 5G</bdi>"))
+    }
+
+    @Test
     fun `content length counts utf-8 bytes`() {
         val response = server.respond(read("GET / HTTP/1.1\r\nHost: x\r\n\r\n")!!, "192.168.43.20")
         val text = String(response, Charsets.UTF_8)
@@ -286,6 +322,163 @@ class PortalServerTest {
         val declared = Regex("Content-Length: (\\d+)").find(text)!!.groupValues[1].toInt()
         val bodyBytes = response.size - text.substring(0, headerEnd + 4).toByteArray(Charsets.UTF_8).size
         assertEquals(declared, bodyBytes)
+    }
+}
+
+class GuestCallTest {
+
+    private val android = GuestDevice(GuestSystem.ANDROID, "14", "SM-A546E", GuestBrowser.CHROME)
+    private val iphone = GuestDevice(GuestSystem.IPHONE, "17", "", GuestBrowser.SAFARI)
+    private val windows = GuestDevice(GuestSystem.WINDOWS, "", "", GuestBrowser.EDGE)
+
+    @Test
+    fun `a device's own name is cleaned to call the guest by`() {
+        assertEquals("Galaxy A54 5G", guestNameOf("Galaxy-A54-5G"))
+        assertEquals("S10", guestNameOf("S10"))
+        assertEquals("Ahmeds iPhone", guestNameOf("Ahmeds-iPhone"))
+        assertEquals("my phone", guestNameOf("my__phone"))
+    }
+
+    @Test
+    fun `names a device makes up by itself count as no name`() {
+        assertNull(guestNameOf("DESKTOP-7H2K9LQ"))
+        assertNull(guestNameOf("LAPTOP-AB12CD3"))
+        assertNull(guestNameOf("android-1a2b3c4d5e6f"))
+        assertNull(guestNameOf("iPhone"))
+        assertNull(guestNameOf("iPad"))
+        assertNull(guestNameOf("localhost"))
+        assertNull(guestNameOf(null))
+        assertNull(guestNameOf(""))
+    }
+
+    @Test
+    fun `odd or long names are dropped`() {
+        assertNull(guestNameOf("<script>"))
+        assertNull(guestNameOf("-leading"))
+        assertNull(guestNameOf("a".repeat(41)))
+    }
+
+    @Test
+    fun `the name wins, then an apple device, then the model, else nothing`() {
+        assertEquals(GuestCall.Name("S10"), guestCallOf("S10", android, "Galaxy A54 5G"))
+        assertEquals(GuestCall.Apple(GuestSystem.IPHONE), guestCallOf(null, iphone, ""))
+        assertEquals(GuestCall.Model("Galaxy A54 5G"), guestCallOf(null, android, "Galaxy A54 5G"))
+        assertEquals(GuestCall.Nobody, guestCallOf(null, windows, ""))
+    }
+
+    @Test
+    fun `the call reads right in both languages`() {
+        val ar = PortalLanguage.ARABIC
+        val en = PortalLanguage.ENGLISH
+        assertEquals(" يا <bdi>S10</bdi>", PortalPages.callText(GuestCall.Name("S10"), ar))
+        assertEquals(" يا صاحب الآيفون", PortalPages.callText(GuestCall.Apple(GuestSystem.IPHONE), ar))
+        assertEquals(" يا صاحب <bdi>Galaxy A54 5G</bdi>", PortalPages.callText(GuestCall.Model("Galaxy A54 5G"), ar))
+        assertEquals("", PortalPages.callText(GuestCall.Nobody, ar))
+        assertEquals(", <bdi>S10</bdi>", PortalPages.callText(GuestCall.Name("S10"), en))
+        assertEquals(", iPhone owner", PortalPages.callText(GuestCall.Apple(GuestSystem.IPHONE), en))
+        assertEquals(", <bdi>Galaxy A54 5G</bdi> owner", PortalPages.callText(GuestCall.Model("Galaxy A54 5G"), en))
+    }
+
+    @Test
+    fun `the joke page calls the guest and lists their device's name`() {
+        val visit = PortalPages.Visit(
+            "172.21.10.57", android, attempts = 1, hour = 22, minute = 42,
+            name = "Ahmed", modelName = "Galaxy A54 5G",
+        )
+        val page = PortalPages.joke(PortalLanguage.ARABIC, visit)
+        assertTrue(page.contains("نعرف من أنت يا <bdi>Ahmed</bdi>"))
+        assertTrue(page.contains("""<span class="label">اسم جهازك</span><bdi class="value" dir="ltr">Ahmed</bdi>"""))
+        assertTrue(page.contains("""<bdi class="value" dir="ltr">Galaxy A54 5G</bdi>"""))
+    }
+}
+
+class DhcpHostnameTest {
+
+    // The shape dumpsys network_stack prints on Android 15; addresses and names made up.
+    private val log = """
+        2026-12-05T14:57:38.159 - [swlan0.DHCP.Repository] Offering new generated lease clientId: 0102, hwAddr: 02:00:00:00:00:02, netAddr: 172.21.10.81/24, expTime: 17299102,hostname: Laptop-1
+        2026-12-05T14:57:38.180 - [swlan0.DHCP] Transmitting DhcpAckPacket with lease clientId: 0102, hwAddr: 02:00:00:00:00:02, netAddr: 172.21.10.81/24, expTime: 17299124,hostname: Laptop-1
+        2026-12-06T01:45:25.966 - [swlan0.DHCP] Transmitting DhcpAckPacket with lease clientId: 0103, hwAddr: 02:00:00:00:00:03, netAddr: 172.21.10.203/24, expTime: 56166910,hostname: S10
+        2026-12-06T02:10:00.000 - [swlan0.DHCP] Transmitting DhcpAckPacket with lease clientId: 0104, hwAddr: 02:00:00:00:00:04, netAddr: 172.21.10.81/24, expTime: 56170000,hostname: null
+    """.trimIndent()
+
+    @Test
+    fun `reads each address's newest name`() {
+        val names = parseDhcpHostnames(log)
+        assertEquals("S10", names["172.21.10.203"])
+        assertNull(names["172.21.10.81"])
+    }
+
+    @Test
+    fun `an empty log gives no names`() {
+        assertTrue(parseDhcpHostnames("").isEmpty())
+    }
+
+    @Test
+    fun `the socket's ipv4-mapped address is made plain`() {
+        assertEquals("172.21.10.57", plainGuestAddress("::ffff:172.21.10.57"))
+        assertEquals("172.21.10.57", plainGuestAddress("172.21.10.57"))
+    }
+}
+
+class DeviceNamesTest {
+
+    private val table = "SM-A546E\tGalaxy A54 5G\nSM-A546E\tsomething later\nbroken line\n2201117TG\tRedmi Note 11\n"
+
+    private val names = DeviceNames { table.byteInputStream() }
+
+    @Test
+    fun `finds the name a model is sold under, ignoring case`() {
+        assertEquals("Galaxy A54 5G", names.nameOf("SM-A546E"))
+        assertEquals("Galaxy A54 5G", names.nameOf("sm-a546e"))
+        assertEquals("Redmi Note 11", names.nameOf("2201117TG"))
+    }
+
+    @Test
+    fun `unknown models and a missing table give nothing`() {
+        assertNull(names.nameOf("SM-X000"))
+        assertNull(names.nameOf(""))
+        assertNull(DeviceNames { null }.nameOf("SM-A546E"))
+    }
+}
+
+class PageChoiceTest {
+
+    @Test
+    fun `the link wins, then the cookie, then the phone`() {
+        assertEquals(PageChoice(PortalLanguage.ENGLISH, PortalTheme.DARK), pageChoiceOf("lang=en&theme=dark", "lang=ar; theme=light", "ar"))
+        assertEquals(PageChoice(PortalLanguage.ENGLISH, PortalTheme.LIGHT), pageChoiceOf("", "theme=light; lang=en", "ar"))
+        assertEquals(PageChoice(PortalLanguage.ARABIC, null), pageChoiceOf("", null, "ar-YE,ar;q=0.9"))
+    }
+
+    @Test
+    fun `values it does not know are ignored`() {
+        assertEquals(PageChoice(PortalLanguage.ARABIC, null), pageChoiceOf("lang=fr&theme=pink", "lang=xx", "ar"))
+        assertEquals(PageChoice(PortalLanguage.ENGLISH, null), pageChoiceOf("lang=fr", "lang=en", "ar"))
+    }
+
+    @Test
+    fun `only a pick in the link is remembered`() {
+        assertEquals(
+            listOf("lang=en; Path=/; Max-Age=31536000; SameSite=Lax", "theme=dark; Path=/; Max-Age=31536000; SameSite=Lax"),
+            rememberedChoice("lang=en&theme=dark"),
+        )
+        assertTrue(rememberedChoice("").isEmpty())
+        assertTrue(rememberedChoice("lang=fr").isEmpty())
+    }
+
+    @Test
+    fun `the sign-in page offers the other language and both looks`() {
+        val arabic = PortalPages.login(PortalLanguage.ARABIC, isWrong = false)
+        assertTrue(arabic.contains("""href="/?lang=en" lang="en""""))
+        assertTrue(arabic.contains("""href="/?lang=ar&amp;theme=dark""""))
+        assertTrue(arabic.contains("""href="/?lang=ar&amp;theme=light""""))
+        assertTrue(arabic.contains("""action="/login?lang=ar""""))
+
+        val english = PortalPages.login(PortalLanguage.ENGLISH, isWrong = false, theme = PortalTheme.DARK)
+        assertTrue(english.contains("""<html lang="en" dir="ltr" data-theme="dark">"""))
+        assertTrue(english.contains("""href="/?lang=ar&amp;theme=dark" lang="ar""""))
+        assertTrue(english.contains("""action="/login?lang=en&amp;theme=dark""""))
     }
 }
 

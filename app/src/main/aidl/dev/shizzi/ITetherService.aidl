@@ -33,6 +33,13 @@ interface ITetherService {
      */
     String setPortal(int mode, int port) = 11;
 
+    /**
+     * Portal: the names devices on the hotspot gave when they joined (their
+     * DHCP host names), as a JSON object from IPv4 address to name, or
+     * {"error": ...}. Read from the DHCP server's log in dumpsys network_stack.
+     */
+    String getGuestNames() = 12;
+
     // Shizuku calls this on an old helper when a new version starts or the app unbinds with remove.
     void destroy() = 16777114;
 }

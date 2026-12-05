@@ -35,6 +35,12 @@ class PortalServer(
     private val port: Int,
     private val passwords: () -> PortalPasswords,
     private val onInternet: () -> Unit,
+    /** The name a guest's device gave the hotspot, by its address; may be slow, asked only for the joke page. */
+    private val guestName: (String) -> String? = { null },
+    /** The name a model code is sold under (SM-A546E → Galaxy A54 5G), when known. */
+    private val modelName: (String) -> String? = { null },
+    /** Called with each guest's address and what their password did, for the app's guest list. */
+    private val onOutcome: (String, PortalOutcome) -> Unit = { _, _ -> },
 ) {
 
     private var socket: ServerSocket? = null
@@ -102,39 +108,56 @@ class PortalServer(
         }
     }
 
-    internal fun respond(request: PortalRequest, address: String): ByteArray {
-        val language = portalLanguageOf(request.headers["accept-language"])
+    internal fun respond(request: PortalRequest, rawAddress: String): ByteArray {
+        val address = plainGuestAddress(rawAddress)
+        val path = request.path.substringBefore('?')
+        val query = request.path.substringAfter('?', "")
+        val choice = pageChoiceOf(query, request.headers["cookie"], request.headers["accept-language"])
+        val language = choice.language
+        val theme = choice.theme
+        val cookies = rememberedChoice(query)
 
-        if (request.method == "POST" && request.path.substringBefore('?') == "/login") {
+        if (request.method == "POST" && path == "/login") {
             val typed = formField(request.body, "p")
-            return when (judgePassword(typed, passwords())) {
+            val outcome = judgePassword(typed, passwords())
+            runCatching { onOutcome(address, outcome) }
+            return when (outcome) {
                 PortalOutcome.WRONG -> {
                     attempts.merge(address, 1) { previous, added -> previous + added }
-                    html(PortalPages.login(language, isWrong = true))
+                    html(PortalPages.login(language, isWrong = true, theme = theme), cookies = cookies)
                 }
                 PortalOutcome.JOKE -> {
                     val tries = attempts.merge(address, 1) { previous, added -> previous + added } ?: 1
                     val now = Calendar.getInstance()
+                    val device = guestDeviceOf(request.headers["user-agent"].orEmpty())
                     val visit = PortalPages.Visit(
                         address = address,
-                        device = guestDeviceOf(request.headers["user-agent"].orEmpty()),
+                        device = device,
                         attempts = tries,
                         hour = now.get(Calendar.HOUR_OF_DAY),
                         minute = now.get(Calendar.MINUTE),
+                        name = guestNameOf(runCatching { guestName(address) }.getOrNull()),
+                        modelName = device.model.takeIf { it.isNotEmpty() }
+                            ?.let { model -> runCatching { modelName(model) }.getOrNull() }
+                            ?: device.model,
                     )
-                    html(PortalPages.joke(language, visit))
+                    html(PortalPages.joke(language, visit, theme), cookies = cookies)
                 }
                 PortalOutcome.INTERNET -> {
                     attempts.remove(address)
                     onInternet()
-                    html(PortalPages.opened(language))
+                    html(PortalPages.opened(language, theme), cookies = cookies)
                 }
             }
         }
 
         if (request.method == "GET" || request.method == "HEAD") {
-            if (request.path == "/favicon.ico") return status("404 Not Found")
-            return html(PortalPages.login(language, isWrong = false), isHead = request.method == "HEAD")
+            if (path == "/favicon.ico") return status("404 Not Found")
+            return html(
+                PortalPages.login(language, isWrong = false, theme = theme),
+                isHead = request.method == "HEAD",
+                cookies = cookies,
+            )
         }
 
         return status("405 Method Not Allowed")
@@ -207,12 +230,13 @@ internal fun formField(body: String, name: String): String =
         if (key != name) null else runCatching { URLDecoder.decode(pair.substringAfter('=', ""), "UTF-8") }.getOrNull()
     }.orEmpty()
 
-private fun html(page: String, isHead: Boolean = false): ByteArray {
+private fun html(page: String, isHead: Boolean = false, cookies: List<String> = emptyList()): ByteArray {
     val body = page.toByteArray(Charsets.UTF_8)
     val head = "HTTP/1.1 200 OK\r\n" +
         "Content-Type: text/html; charset=utf-8\r\n" +
         "Content-Length: ${body.size}\r\n" +
         "Cache-Control: no-store\r\n" +
+        cookies.joinToString("") { cookie -> "Set-Cookie: $cookie\r\n" } +
         "Connection: close\r\n\r\n"
     return if (isHead) head.toByteArray(Charsets.ISO_8859_1) else head.toByteArray(Charsets.ISO_8859_1) + body
 }

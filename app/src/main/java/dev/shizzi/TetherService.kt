@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import kotlin.system.exitProcess
+import org.json.JSONObject
 
 class TetherService : ITetherService.Stub {
 
@@ -86,6 +87,15 @@ class TetherService : ITetherService.Stub {
     override fun setPortal(mode: Int, port: Int): String =
         runCatching { session.setPortal(mode, port) }
             .getOrElse { failure -> sessionError("setPortal", failure) }
+
+    override fun getGuestNames(): String =
+        runCatching {
+            val log = UpstreamInspector().observeNetworkStack()
+            check(!log.didTimeout) { "dumpsys network_stack timed out" }
+            JSONObject(parseDhcpHostnames(log.rawOutput)).toString()
+        }.getOrElse { failure ->
+            JSONObject().put("error", "${failure.javaClass.simpleName}: ${failure.message}").toString()
+        }
 
     override fun setLogging(enabled: Boolean) {
         SessionLog.setEnabled(enabled)

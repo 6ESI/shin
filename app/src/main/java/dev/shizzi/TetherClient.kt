@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import rikka.shizuku.Shizuku
 
 class TetherClient {
@@ -178,6 +179,13 @@ class TetherClient {
     /** Portal mode and redirect target; see ITetherService.setPortal. */
     suspend fun setPortal(mode: Int, port: Int): String = withContext(Dispatchers.IO) {
         service().setPortal(mode, port)
+    }
+
+    /** Host names of the hotspot's devices by IPv4 address; see ITetherService.getGuestNames. */
+    suspend fun guestNames(): Map<String, String> = withContext(Dispatchers.IO) {
+        val json = JSONObject(service().guestNames)
+        if (json.has("error")) error(json.getString("error"))
+        json.keys().asSequence().associateWith { address -> json.getString(address) }
     }
 
     private fun verifyContract(bound: ITetherService) {
