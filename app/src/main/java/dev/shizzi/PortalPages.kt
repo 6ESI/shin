@@ -27,36 +27,61 @@ object PortalPages {
         val modelName: String = device.model,
     )
 
-    fun login(language: PortalLanguage, isWrong: Boolean, theme: PortalTheme? = null): String {
+    /** What the owner set up that the page draws besides its own parts. */
+    data class Extras(
+        /** The page's parts and the owner's blocks, top to bottom. */
+        val pieces: List<PortalPiece>,
+        /** Where media files are fetched from: the server's /media/ for guests, a folder for the preview. */
+        val mediaPrefix: String = "/media/",
+        /** A message from the owner to this guest, shown at the top. */
+        val note: String? = null,
+    )
+
+    fun login(
+        language: PortalLanguage,
+        isWrong: Boolean,
+        theme: PortalTheme? = null,
+        extras: Extras = Extras(PortalLayout.defaultPieces(PortalPageKind.LOGIN)),
+    ): String {
         val text = LoginText.of(language)
         val error = if (isWrong) """<p class="error" role="alert">${text.wrong}</p>""" else ""
-        return page(
-            language,
-            theme,
-            """
-            <header class="hero">
-              ${tools(language, theme)}
-              <div class="ring">$WIFI_ICON</div>
-              <h1 dir="ltr">Free Public Wi-Fi</h1>
-              <p>${text.tagline}</p>
-            </header>
-            <main class="card">
-              <h2>${text.title}</h2>
-              <p class="sub">${text.description}</p>
-              <form method="post" action="/login?${choiceQuery(language, theme)}" autocomplete="off">
-                <label for="p">${text.label}</label>
-                <input id="p" name="p" type="password" inputmode="text" required autofocus>
-                $error
-                <button type="submit">${text.connect}</button>
-              </form>
-              <p class="secure">$LOCK_ICON<span>${text.secure}</span></p>
-            </main>
-            <p class="foot">${text.terms}</p>
-            """,
-        )
+        val parts = extras.pieces.joinToString("\n") { piece ->
+            when (piece) {
+                is PortalPiece.Custom -> blockHtml(piece.block, language, extras.mediaPrefix)
+                is PortalPiece.Builtin -> when (piece.part) {
+                    BuiltinPart.LOGIN_HEADER -> """
+                        <header class="hero">
+                          ${tools(language, theme)}
+                          <div class="ring">$WIFI_ICON</div>
+                          <h1 dir="ltr">Free Public Wi-Fi</h1>
+                          <p>${text.tagline}</p>
+                        </header>"""
+                    BuiltinPart.LOGIN_CARD -> """
+                        <main class="card">
+                          <h2>${text.title}</h2>
+                          <p class="sub">${text.description}</p>
+                          <form method="post" action="/login?${choiceQuery(language, theme)}" autocomplete="off" data-swap>
+                            <label for="p">${text.label}</label>
+                            <input id="p" name="p" type="password" inputmode="text" required autofocus>
+                            $error
+                            <button type="submit">${text.connect}</button>
+                          </form>
+                          <p class="secure">$LOCK_ICON<span>${text.secure}</span></p>
+                        </main>"""
+                    BuiltinPart.LOGIN_FOOT -> """<p class="foot">${text.terms}</p>"""
+                    else -> ""
+                }
+            }
+        }
+        return page(language, theme, noteHtml(extras.note) + parts + "\n" + PAGE_SCRIPT)
     }
 
-    fun joke(language: PortalLanguage, visit: Visit, theme: PortalTheme? = null): String {
+    fun joke(
+        language: PortalLanguage,
+        visit: Visit,
+        theme: PortalTheme? = null,
+        extras: Extras = Extras(PortalLayout.defaultPieces(PortalPageKind.JOKE)),
+    ): String {
         val text = JokeText.of(language)
         val call = guestCallOf(visit.name, visit.device, visit.modelName)
         val rows = buildList {
@@ -68,22 +93,73 @@ object PortalPages {
             add(row(text.attempts, bdi(countAttempts(visit.attempts, language), text.direction)))
         }.joinToString("\n")
 
+        val parts = extras.pieces.joinToString("\n") { piece ->
+            when (piece) {
+                is PortalPiece.Custom -> blockHtml(piece.block, language, extras.mediaPrefix)
+                is PortalPiece.Builtin -> when (piece.part) {
+                    BuiltinPart.JOKE_MEDIA -> """<div class="media" aria-hidden="true">&#x1F639;</div>"""
+                    BuiltinPart.JOKE_PUNCHLINE -> """<h1 class="punch">${text.punchline}</h1>"""
+                    BuiltinPart.JOKE_ALERT -> """
+                        <section class="alert">
+                          <h2>$WARNING_ICON<span>${text.weKnow}${callText(call, language)}</span></h2>
+                          $rows
+                        </section>"""
+                    BuiltinPart.JOKE_BACK -> """<a class="back" href="/?${choiceQuery(language, theme)}">${text.back}</a>"""
+                    else -> ""
+                }
+            }
+        }
         return page(
             language,
             theme,
-            """
-            <main class="joke">
-              <div class="media" aria-hidden="true">&#x1F639;</div>
-              <h1 class="punch">${text.punchline}</h1>
-              <section class="alert">
-                <h2>$WARNING_ICON<span>${text.weKnow}${callText(call, language)}</span></h2>
-                $rows
-              </section>
-              <a class="back" href="/?${choiceQuery(language, theme)}">${text.back}</a>
-            </main>
-            """,
+            noteHtml(extras.note) + """<main class="joke">""" + parts + "</main>\n" + PAGE_SCRIPT,
         )
     }
+
+    /**
+     * One of the owner's blocks. Text keeps its line breaks and is escaped;
+     * pictures and videos come from the portal's own media folder, so the
+     * guest needs no internet to see them.
+     */
+    internal fun blockHtml(block: PortalBlock, language: PortalLanguage, mediaPrefix: String): String = when (block.kind) {
+        BlockKind.TEXT -> {
+            if (block.text.isBlank()) {
+                ""
+            } else {
+                val size = when (block.size) {
+                    TextSize.SMALL -> "s-s"
+                    TextSize.MEDIUM -> "s-m"
+                    TextSize.LARGE -> "s-l"
+                }
+                val color = when (block.color) {
+                    BlockColor.NORMAL -> ""
+                    BlockColor.RED -> " c-red"
+                    BlockColor.BLUE -> " c-blue"
+                    BlockColor.MUTED -> " c-muted"
+                }
+                val bold = if (block.isBold) " b" else ""
+                val body = escapeHtml(block.text.trim()).replace("\r\n", "\n").replace("\n", "<br>")
+                """<p class="blk txt $size$bold$color" dir="auto">$body</p>"""
+            }
+        }
+        BlockKind.IMAGE ->
+            if (!isPortalMediaName(block.media)) "" else """<img class="blk img" src="$mediaPrefix${block.media}" alt="">"""
+        BlockKind.VIDEO -> {
+            if (!isPortalMediaName(block.media)) {
+                ""
+            } else {
+                val loop = if (block.loops) " loop" else ""
+                val quiet = if (block.hasSound) "" else " muted autoplay"
+                val sound = if (block.hasSound) "1" else "0"
+                val unmute = if (language == PortalLanguage.ARABIC) "اضغط للصوت" else "Tap for sound"
+                """<div class="blk vidbox"><video class="vid" src="$mediaPrefix${block.media}" playsinline webkit-playsinline preload="auto" controls$loop$quiet data-sound="$sound"></video>""" +
+                    """<button type="button" class="unmute" hidden>$SPEAKER_ICON<span>$unmute</span></button></div>"""
+            }
+        }
+    }
+
+    private fun noteHtml(note: String?): String =
+        if (note.isNullOrBlank()) "" else """<div class="note" role="status" dir="auto">${escapeHtml(note.trim()).replace("\n", "<br>")}</div>""" + "\n"
 
     fun opened(language: PortalLanguage, theme: PortalTheme? = null): String {
         val text = OpenedText.of(language)
@@ -215,6 +291,7 @@ ${body.trimIndent()}
         GuestBrowser.FIREFOX -> "فايرفوكس"
         GuestBrowser.CHROME -> "كروم"
         GuestBrowser.SAFARI -> "سفاري"
+        GuestBrowser.WEBVIEW -> "نافذة تسجيل الدخول"
     }
 
     private fun englishBrowserName(browser: GuestBrowser) = when (browser) {
@@ -224,6 +301,7 @@ ${body.trimIndent()}
         GuestBrowser.FIREFOX -> "Firefox"
         GuestBrowser.CHROME -> "Chrome"
         GuestBrowser.SAFARI -> "Safari"
+        GuestBrowser.WEBVIEW -> "Sign-in window"
     }
 
     /** 12-hour time with Western digits: "10:42 مساءً" or "10:42 PM". */
@@ -374,6 +452,42 @@ ${body.trimIndent()}
     private const val LOCK_ICON =
         """<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>"""
 
+    private const val SPEAKER_ICON =
+        """<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>"""
+
+    /**
+     * The pages' only script, inline so nothing loads from outside. The sign-in
+     * form goes out in the background and the answer replaces the page, so the
+     * guest's tap on Connect still counts when the joke page's video starts:
+     * phones let a video play with sound only right after a tap. If the phone
+     * refuses anyway, the video plays muted and a "tap for sound" button shows.
+     * Without scripts the form and the video still work the plain way.
+     */
+    private const val PAGE_SCRIPT = """<script>
+(function(){
+var f=document.querySelector('form[data-swap]');
+if(f&&window.fetch&&window.URLSearchParams&&window.FormData){
+f.addEventListener('submit',function(e){
+e.preventDefault();
+var b=f.querySelector('button[type=submit]');if(b){b.disabled=true;}
+fetch(f.action,{method:'POST',body:new URLSearchParams(new FormData(f)),credentials:'same-origin'})
+.then(function(r){return r.text();})
+.then(function(h){document.open();document.write(h);document.close();})
+.catch(function(){if(b){b.disabled=false;}f.submit();});
+});
+}
+var vs=document.querySelectorAll('video[data-sound="1"]');
+for(var i=0;i<vs.length;i++){(function(v){
+var u=v.parentNode.querySelector('.unmute');
+v.muted=false;
+var p=v.play();
+if(p&&p.catch){p.catch(function(){v.muted=true;var q=v.play();if(q&&q.catch){q.catch(function(){});}if(u){u.hidden=false;}});}
+v.addEventListener('volumechange',function(){if(!v.muted&&u){u.hidden=true;}});
+if(u){u.addEventListener('click',function(){v.muted=false;var q=v.play();if(q&&q.catch){q.catch(function(){});}u.hidden=true;});}
+})(vs[i]);}
+})();
+</script>"""
+
     private const val WARNING_ICON =
         """<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>"""
 
@@ -413,7 +527,8 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic","N
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .to-dark{display:none}:root:not([data-theme=light]) .to-light{display:inline-flex}}
 :root[data-theme=dark] .to-dark{display:none}
 :root[data-theme=dark] .to-light{display:inline-flex}
-.card{margin:-32px 20px 0;background:var(--card);border:1px solid var(--card-edge);border-radius:16px;box-shadow:0 8px 28px var(--shadow);padding:26px 22px}
+.card{margin:16px 20px 0;background:var(--card);border:1px solid var(--card-edge);border-radius:16px;box-shadow:0 8px 28px var(--shadow);padding:26px 22px}
+.hero+.card{margin-top:-32px}
 .card h2{margin:0;font-size:20px}
 .sub{margin:6px 0 18px;font-size:14px;color:var(--sub)}
 form{display:flex;flex-direction:column;gap:10px}
@@ -433,5 +548,18 @@ button{height:54px;border:0;border-radius:10px;background:var(--accent);color:#f
 .label{color:var(--sub)}
 .value{font-weight:600;text-align:end}
 .back{height:52px;border:1.5px solid var(--line);border-radius:12px;color:var(--fg);text-decoration:none;font-weight:600;display:flex;align-items:center;justify-content:center}
+[hidden]{display:none!important}
+.blk{margin:16px 20px 0}
+.joke .blk{margin:0}
+.txt{line-height:1.6;text-align:center;overflow-wrap:anywhere}
+.s-s{font-size:14px}.s-m{font-size:18px}.s-l{font-size:26px;line-height:1.35}
+.b{font-weight:700}
+.c-red{color:var(--alert)}.c-blue{color:var(--accent)}.c-muted{color:var(--sub)}
+.img{display:block;width:calc(100% - 40px);height:auto;border-radius:14px}
+.joke .img{width:100%}
+.vidbox{position:relative}
+.vid{display:block;width:100%;max-height:70vh;border-radius:18px;background:#000}
+.unmute{position:absolute;bottom:56px;inset-inline-end:12px;height:44px;margin:0;padding:0 16px;border-radius:22px;display:inline-flex;align-items:center;gap:8px;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.note{margin:12px 20px 0;padding:12px 14px;border-radius:12px;background:var(--card);border:1.5px solid var(--accent);color:var(--fg);font-weight:600;line-height:1.6}
 """.trimIndent().replace("\n", "")
 }

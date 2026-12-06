@@ -1,9 +1,13 @@
 package dev.shizzi
 
+import android.util.Log
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -41,6 +45,12 @@ class PortalServer(
     private val modelName: (String) -> String? = { null },
     /** Called with each guest's address and what their password did, for the app's guest list. */
     private val onOutcome: (String, PortalOutcome) -> Unit = { _, _ -> },
+    /** How the owner arranged the pages in the editor. */
+    private val layout: () -> PortalLayout = { PortalLayout() },
+    /** Where the pictures and videos on the pages are kept. */
+    private val mediaDir: () -> File? = { null },
+    /** A message the owner left for the guest at this address. */
+    private val noteFor: (String) -> String? = { null },
 ) {
 
     private var socket: ServerSocket? = null
@@ -98,6 +108,20 @@ class PortalServer(
                 .getOrNull()
                 ?: return
             val address = connection.inetAddress?.hostAddress.orEmpty()
+            val path = request.path.substringBefore('?')
+            if ((request.method == "GET" || request.method == "HEAD") && path.startsWith(MEDIA_PATH)) {
+                runCatching { sendMedia(path.removePrefix(MEDIA_PATH), request, connection.getOutputStream()) }
+                return
+            }
+            // What each guest's browser sends, in the phone's own log (adb logcat -s shin-portal),
+            // so what the pages show can be checked against it. Nothing leaves the phone.
+            runCatching {
+                Log.i(
+                    LOG_TAG,
+                    "${request.method} ${path.take(40)} from ${plainGuestAddress(address)} " +
+                        "lang=${request.headers["accept-language"].orEmpty().take(40)} ua=${request.headers["user-agent"].orEmpty().take(300)}",
+                )
+            }
             val response = respond(request, address)
             runCatching {
                 connection.getOutputStream().apply {
@@ -108,6 +132,58 @@ class PortalServer(
         }
     }
 
+    /**
+     * Streams one of the pages' pictures or videos. Videos are asked for in
+     * pieces (Range), which phones need to start playing and to seek, so a
+     * 50 MB video never sits in memory whole.
+     */
+    internal fun sendMedia(name: String, request: PortalRequest, output: OutputStream) {
+        val folder = mediaDir()
+        val file = if (isPortalMediaName(name) && folder != null) File(folder, name) else null
+        if (file == null || !file.isFile) {
+            output.write(status("404 Not Found"))
+            output.flush()
+            return
+        }
+        val length = file.length()
+        val range = parseByteRange(request.headers["range"], length)
+        if (range != null && range.isEmpty()) {
+            output.write(
+                "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$length\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    .toByteArray(Charsets.ISO_8859_1),
+            )
+            output.flush()
+            return
+        }
+        val start = range?.first ?: 0L
+        val end = range?.last ?: (length - 1)
+        val count = (end - start + 1).coerceAtLeast(0)
+        val head = buildString {
+            append(if (range != null) "HTTP/1.1 206 Partial Content\r\n" else "HTTP/1.1 200 OK\r\n")
+            append("Content-Type: ${portalMediaType(name)}\r\n")
+            append("Content-Length: $count\r\n")
+            append("Accept-Ranges: bytes\r\n")
+            if (range != null) append("Content-Range: bytes $start-$end/$length\r\n")
+            append("Cache-Control: max-age=600\r\n")
+            append("Connection: close\r\n\r\n")
+        }
+        output.write(head.toByteArray(Charsets.ISO_8859_1))
+        if (request.method != "HEAD" && count > 0) {
+            RandomAccessFile(file, "r").use { source ->
+                source.seek(start)
+                val buffer = ByteArray(MEDIA_CHUNK)
+                var left = count
+                while (left > 0) {
+                    val read = source.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                    left -= read
+                }
+            }
+        }
+        output.flush()
+    }
+
     internal fun respond(request: PortalRequest, rawAddress: String): ByteArray {
         val address = plainGuestAddress(rawAddress)
         val path = request.path.substringBefore('?')
@@ -116,6 +192,10 @@ class PortalServer(
         val language = choice.language
         val theme = choice.theme
         val cookies = rememberedChoice(query)
+        val arranged = runCatching { layout() }.getOrDefault(PortalLayout())
+        val note = runCatching { noteFor(address) }.getOrNull()
+        val loginExtras = PortalPages.Extras(arranged.login, note = note)
+        val jokeExtras = PortalPages.Extras(arranged.joke, note = note)
 
         if (request.method == "POST" && path == "/login") {
             val typed = formField(request.body, "p")
@@ -124,7 +204,7 @@ class PortalServer(
             return when (outcome) {
                 PortalOutcome.WRONG -> {
                     attempts.merge(address, 1) { previous, added -> previous + added }
-                    html(PortalPages.login(language, isWrong = true, theme = theme), cookies = cookies)
+                    html(PortalPages.login(language, isWrong = true, theme = theme, extras = loginExtras), cookies = cookies)
                 }
                 PortalOutcome.JOKE -> {
                     val tries = attempts.merge(address, 1) { previous, added -> previous + added } ?: 1
@@ -141,7 +221,7 @@ class PortalServer(
                             ?.let { model -> runCatching { modelName(model) }.getOrNull() }
                             ?: device.model,
                     )
-                    html(PortalPages.joke(language, visit, theme), cookies = cookies)
+                    html(PortalPages.joke(language, visit, theme, jokeExtras), cookies = cookies)
                 }
                 PortalOutcome.INTERNET -> {
                     attempts.remove(address)
@@ -154,7 +234,7 @@ class PortalServer(
         if (request.method == "GET" || request.method == "HEAD") {
             if (path == "/favicon.ico") return status("404 Not Found")
             return html(
-                PortalPages.login(language, isWrong = false, theme = theme),
+                PortalPages.login(language, isWrong = false, theme = theme, extras = loginExtras),
                 isHead = request.method == "HEAD",
                 cookies = cookies,
             )
@@ -166,8 +246,38 @@ class PortalServer(
     companion object {
         const val PORT = 8080
         private const val BACKLOG = 32
-        private const val MAX_WORKERS = 8
+
+        // Videos keep a worker busy while they stream, so leave room for pages.
+        private const val MAX_WORKERS = 16
         private const val READ_TIMEOUT_MS = 10_000
+        private const val MEDIA_PATH = "/media/"
+        private const val LOG_TAG = "shin-portal"
+        private const val MEDIA_CHUNK = 64 * 1024
+    }
+}
+
+/**
+ * The first byte range of a Range header ("bytes=0-", "bytes=100-199",
+ * "bytes=-500"), clamped to the file. Null when there is no usable header, so
+ * the whole file goes out; an empty range when it asks past the end (416).
+ */
+internal fun parseByteRange(header: String?, length: Long): LongRange? {
+    val spec = header?.trim()?.takeIf { it.startsWith("bytes=") }?.removePrefix("bytes=")?.substringBefore(',')?.trim()
+        ?: return null
+    val dash = spec.indexOf('-')
+    if (dash < 0) return null
+    val from = spec.substring(0, dash).trim()
+    val to = spec.substring(dash + 1).trim()
+    return when {
+        from.isEmpty() -> {
+            val suffix = to.toLongOrNull() ?: return null
+            if (suffix <= 0 || length == 0L) LongRange.EMPTY else (length - minOf(suffix, length))..(length - 1)
+        }
+        else -> {
+            val start = from.toLongOrNull() ?: return null
+            val end = if (to.isEmpty()) length - 1 else (to.toLongOrNull() ?: return null).coerceAtMost(length - 1)
+            if (start >= length || start > end) LongRange.EMPTY else start..end
+        }
     }
 }
 

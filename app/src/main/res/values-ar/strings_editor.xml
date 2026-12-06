@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- المحرر ونافذة الضيف وإعدادات الشبكة. لا يبدأ أي نص بكلمة لاتينية. -->
+<resources>
+    <string name="editor_title">محرر الصفحات</string>
+    <string name="editor_open">تعديل صفحات الضيف</string>
+    <string name="editor_card_hint">أضف نصوص وصور وفيديوهات لصفحة الدخول وصفحة النكتة</string>
+    <string name="editor_page_login">صفحة الدخول</string>
+    <string name="editor_page_joke">صفحة النكتة</string>
+    <string name="editor_preview_hint">هكذا يشوفها الضيف</string>
+    <string name="editor_parts">محتوى الصفحة من فوق لتحت</string>
+    <string name="editor_add_text">نص</string>
+    <string name="editor_add_image">صورة</string>
+    <string name="editor_add_video">فيديو</string>
+    <string name="editor_importing">جاري نسخ الملف…</string>
+    <string name="editor_import_failed">ما قدرت أستخدم هذا الملف</string>
+    <string name="editor_move_up">تحريك لفوق</string>
+    <string name="editor_move_down">تحريك لتحت</string>
+    <string name="editor_edit">تعديل</string>
+    <string name="editor_remove">حذف</string>
+    <string name="editor_show_again">إظهار من جديد: %1$s</string>
+    <string name="editor_reset">رجّع الصفحة الأصلية</string>
+    <string name="editor_reset_confirm">هذا يحذف كل شي أضفته لهذي الصفحة.</string>
+    <string name="editor_part_login_header">رأس الصفحة (Free Public Wi-Fi)</string>
+    <string name="editor_part_login_card">بطاقة كلمة السر</string>
+    <string name="editor_part_login_foot">سطر الشروط</string>
+    <string name="editor_part_joke_media">مكان القط</string>
+    <string name="editor_part_joke_punchline">الجملة الكبيرة</string>
+    <string name="editor_part_joke_alert">بطاقة «نعرف من أنت»</string>
+    <string name="editor_part_joke_back">زر الرجوع</string>
+    <string name="editor_block_text">نص: %1$s</string>
+    <string name="editor_block_image">صورة</string>
+    <string name="editor_block_video_sound">فيديو بالصوت</string>
+    <string name="editor_block_video_quiet">فيديو بدون صوت</string>
+    <string name="editor_text_title">النص</string>
+    <string name="editor_text_hint">اكتب أي شي…</string>
+    <string name="editor_size_small">صغير</string>
+    <string name="editor_size_medium">وسط</string>
+    <string name="editor_size_large">كبير</string>
+    <string name="editor_bold">عريض</string>
+    <string name="editor_color_normal">عادي</string>
+    <string name="editor_color_red">أحمر</string>
+    <string name="editor_color_blue">أزرق</string>
+    <string name="editor_color_muted">رمادي</string>
+    <string name="editor_video_title">الفيديو</string>
+    <string name="editor_video_sound">يشتغل بالصوت</string>
+    <string name="editor_video_sound_hint">لو جوال الضيف منع الصوت، يطلع له زر «اضغط للصوت»</string>
+    <string name="editor_video_loop">يعيد من البداية لما يخلص</string>
+    <string name="editor_save">حفظ</string>
+    <string name="editor_cancel">إلغاء</string>
+    <string name="editor_empty_text">(فاضي)</string>
+
+    <string name="guest_dialog_message">رسالة لهذا الضيف</string>
+    <string name="guest_dialog_message_hint">تطلع فوق صفحة الدخول عنده، لما يكون الإنترنت مقفول</string>
+    <string name="guest_dialog_send">إرسال</string>
+    <string name="guest_dialog_remove_message">حذف الرسالة</string>
+    <string name="guest_dialog_block">اقطع هذا الجهاز</string>
+    <string name="guest_dialog_block_hint">يفصله من نقطة الاتصال ويمنعه يرجع. تجريبي.</string>
+    <string name="guest_dialog_block_confirm">أيوه، اقطعه</string>
+    <string name="guest_dialog_no_mac">عنوان الواي فاي حقه لسا ما انعرف</string>
+    <string name="guest_dialog_close">إغلاق</string>
+    <string name="home_guest_has_note">عنده رسالة</string>
+
+    <string name="network_section">الشبكة</string>
+    <string name="network_name">اسم الشبكة</string>
+    <string name="network_name_hint">تجريبي: لو ما تغيّر، غيّره من إعدادات نقطة الاتصال في الجوال</string>
+    <string name="network_name_unknown">شغّل البوابة عشان يظهر</string>
+    <string name="network_rename">تغيير الاسم</string>
+    <string name="network_blocked">الأجهزة المحظورة</string>
+    <string name="network_blocked_none">ولا جهاز</string>
+    <string name="network_unblock">إلغاء الحظر</string>
+    <string name="notice_done">تم</string>
+    <string name="notice_failed">ما زبط: %1$s</string>
+    <string name="notice_needs_session">شغّل البوابة أول</string>
+</resources>

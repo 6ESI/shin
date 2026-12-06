@@ -280,25 +280,42 @@ class TetherSession(private val context: Context) {
      * joined; see ITetherService.getGuests. Empty when no hotspot is up.
      */
     fun guests(): String {
-        val addresses: List<String> = wifiHotspotInterfaces().flatMap { name: String ->
-            val shown = inspector.observeNeighbors(name)
-            if (shown.didTimeout) emptyList() else hotspotGuestAddresses(shown.rawOutput)
-        }.distinct()
-        val names: Map<String, String> = if (addresses.isEmpty()) {
-            emptyMap()
-        } else {
-            val log = inspector.observeNetworkStack()
-            if (log.didTimeout) emptyMap() else parseDhcpHostnames(log.rawOutput)
-        }
         val guests = JSONArray()
-        for (address in addresses) {
-            val name: Any = names[address] ?: JSONObject.NULL
+        for ((neighbor, hostname) in hotspotGuests()) {
+            val name: Any = hostname ?: JSONObject.NULL
+            val mac: Any = neighbor.mac ?: JSONObject.NULL
             val guest = JSONObject()
-            guest.put("address", address)
+            guest.put("address", neighbor.address)
             guest.put("name", name)
+            guest.put("mac", mac)
             guests.put(guest)
         }
         return JSONObject().put("guests", guests).toString()
+    }
+
+    /** The names of the devices on the hotspot now, by IPv4 address; see ITetherService.getGuestNames. */
+    fun guestNames(): String {
+        val names = JSONObject()
+        for ((neighbor, hostname) in hotspotGuests()) {
+            if (hostname != null) names.put(neighbor.address, hostname)
+        }
+        return names.toString()
+    }
+
+    /**
+     * Each device on the hotspot with the name it gave, matched by its Wi-Fi
+     * hardware address: the DHCP lease for that address, never just the IP,
+     * which may have belonged to another device before.
+     */
+    private fun hotspotGuests(): List<Pair<Neighbor, String?>> {
+        val neighbors: List<Neighbor> = wifiHotspotInterfaces().flatMap { name: String ->
+            val shown = inspector.observeNeighbors(name)
+            if (shown.didTimeout) emptyList() else hotspotNeighbors(shown.rawOutput)
+        }.distinctBy { neighbor -> neighbor.address }
+        if (neighbors.isEmpty()) return emptyList()
+        val log = inspector.observeNetworkStack()
+        val byMac: Map<String, String?> = if (log.didTimeout) emptyMap() else parseDhcpNamesByMac(log.rawOutput)
+        return neighbors.map { neighbor -> neighbor to neighbor.mac?.lowercase()?.let { mac -> byMac[mac] } }
     }
 
     private fun wifiHotspotInterfaces(): Set<String> {

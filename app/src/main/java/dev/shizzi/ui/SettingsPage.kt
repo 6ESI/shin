@@ -141,6 +141,10 @@ private fun settingsSections(
         )
     },
 
+    SettingsSectionSpec(stringResource(R.string.network_section)) {
+        NetworkSection()
+    },
+
     SettingsSectionSpec(stringResource(R.string.tethering)) {
         TetheringSection(
             sharing = state.sharing,

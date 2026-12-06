@@ -48,6 +48,18 @@ interface ITetherService {
      */
     String getGuests() = 13;
 
+    /**
+     * Hotspot settings through WifiManager's soft AP configuration, which the
+     * shell may change (NETWORK_SETTINGS). Each returns the hotspot's state
+     * after the call as JSON {"ssid": ..., "blocked": [mac, ...]}, or
+     * {"error": ...}. Experimental on Samsung.
+     */
+    String getHotspotInfo() = 14;
+
+    String setHotspotName(String ssid) = 15;
+
+    String setClientBlocked(String mac, boolean blocked) = 16;
+
     // Shizuku calls this on an old helper when a new version starts or the app unbinds with remove.
     void destroy() = 16777114;
 }

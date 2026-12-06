@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page editor, the guest dialog and the network settings. Arabic in values-ar/strings_editor.xml. -->
+<resources>
+    <string name="editor_title">Page editor</string>
+    <string name="editor_open">Edit the guest pages</string>
+    <string name="editor_card_hint">Add text, photos and videos to the sign-in and joke pages</string>
+    <string name="editor_page_login">Sign-in page</string>
+    <string name="editor_page_joke">Joke page</string>
+    <string name="editor_preview_hint">This is how a guest sees it</string>
+    <string name="editor_parts">On the page, top to bottom</string>
+    <string name="editor_add_text">Text</string>
+    <string name="editor_add_image">Photo</string>
+    <string name="editor_add_video">Video</string>
+    <string name="editor_importing">Copying the file…</string>
+    <string name="editor_import_failed">Couldn\'t use this file</string>
+    <string name="editor_move_up">Move up</string>
+    <string name="editor_move_down">Move down</string>
+    <string name="editor_edit">Edit</string>
+    <string name="editor_remove">Remove</string>
+    <string name="editor_show_again">Show again: %1$s</string>
+    <string name="editor_reset">Back to the original page</string>
+    <string name="editor_reset_confirm">This removes everything you added to this page.</string>
+    <string name="editor_part_login_header">Header (Free Public Wi-Fi)</string>
+    <string name="editor_part_login_card">Password card</string>
+    <string name="editor_part_login_foot">Terms line</string>
+    <string name="editor_part_joke_media">Cat placeholder</string>
+    <string name="editor_part_joke_punchline">Big line</string>
+    <string name="editor_part_joke_alert">“We know who you are” card</string>
+    <string name="editor_part_joke_back">Back button</string>
+    <string name="editor_block_text">Text: %1$s</string>
+    <string name="editor_block_image">Photo</string>
+    <string name="editor_block_video_sound">Video with sound</string>
+    <string name="editor_block_video_quiet">Video without sound</string>
+    <string name="editor_text_title">Text</string>
+    <string name="editor_text_hint">Write anything…</string>
+    <string name="editor_size_small">Small</string>
+    <string name="editor_size_medium">Medium</string>
+    <string name="editor_size_large">Large</string>
+    <string name="editor_bold">Bold</string>
+    <string name="editor_color_normal">Normal</string>
+    <string name="editor_color_red">Red</string>
+    <string name="editor_color_blue">Blue</string>
+    <string name="editor_color_muted">Grey</string>
+    <string name="editor_video_title">Video</string>
+    <string name="editor_video_sound">Play with sound</string>
+    <string name="editor_video_sound_hint">If the guest\'s phone blocks sound, a “Tap for sound” button shows</string>
+    <string name="editor_video_loop">Play again when it ends</string>
+    <string name="editor_save">Save</string>
+    <string name="editor_cancel">Cancel</string>
+    <string name="editor_empty_text">(empty)</string>
+
+    <string name="guest_dialog_message">Message to this guest</string>
+    <string name="guest_dialog_message_hint">Shows at the top of their sign-in page while their internet is closed</string>
+    <string name="guest_dialog_send">Send</string>
+    <string name="guest_dialog_remove_message">Remove message</string>
+    <string name="guest_dialog_block">Cut off this device</string>
+    <string name="guest_dialog_block_hint">Drops it from the hotspot and keeps it out. Experimental.</string>
+    <string name="guest_dialog_block_confirm">Yes, cut it off</string>
+    <string name="guest_dialog_no_mac">Its Wi-Fi address isn\'t known yet</string>
+    <string name="guest_dialog_close">Close</string>
+    <string name="home_guest_has_note">Message waiting</string>
+
+    <string name="network_section">Network</string>
+    <string name="network_name">Network name</string>
+    <string name="network_name_hint">Experimental: if it doesn\'t change, change it in the phone\'s hotspot settings</string>
+    <string name="network_name_unknown">Start the portal to read it</string>
+    <string name="network_rename">Change name</string>
+    <string name="network_blocked">Blocked devices</string>
+    <string name="network_blocked_none">None</string>
+    <string name="network_unblock">Let back</string>
+    <string name="notice_done">Done</string>
+    <string name="notice_failed">It didn\'t work: %1$s</string>
+    <string name="notice_needs_session">Start the portal first</string>
+</resources>

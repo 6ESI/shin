@@ -10,6 +10,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dev.shizzi.ui.DiagnosticsToast
 import dev.shizzi.ui.EasterEggPage
+import dev.shizzi.ui.EditorPage
+import dev.shizzi.ui.PortalNotices
 import dev.shizzi.ui.HandleBack
 import dev.shizzi.ui.HomeActions
 import dev.shizzi.ui.HomePage
@@ -85,6 +87,8 @@ fun HomeScreen(state: AppState, actions: AppActions, startScreen: Screen = Scree
         onDismiss = actions.onDismissDiagnostics,
     )
 
+    PortalNotices()
+
     Box(modifier = Modifier.fillMaxSize()) {
         ScreenHost(current = current.value) { screen ->
             ScreenBody(
@@ -120,6 +124,7 @@ private fun ScreenBody(screen: Screen, context: ScreenContext) {
         Screen.SETTINGS -> SettingsRoute(context)
         Screen.LOG -> LogRoute(context)
         Screen.EASTER_EGG -> EasterEggPage(onDismiss = context.navigation.goHome)
+        Screen.EDITOR -> EditorPage(onBack = context.navigation.goHome)
     }
 }
 
@@ -140,6 +145,7 @@ private fun HomeRoute(context: ScreenContext) {
             onOpenSettings = { context.navigation.open(Screen.SETTINGS) },
             onOpenEasterEgg = { context.navigation.open(Screen.EASTER_EGG) },
             onCloseInternet = PortalBoard::closeInternet,
+            onOpenEditor = { context.navigation.open(Screen.EDITOR) },
         ),
     )
 }

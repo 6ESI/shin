@@ -86,7 +86,7 @@ class GuestDeviceTest {
         assertEquals(GuestSystem.ANDROID, device.system)
         assertEquals("14", device.systemVersion)
         assertEquals("SM-A546E", device.model)
-        assertEquals(GuestBrowser.CHROME, device.browser)
+        assertEquals(GuestBrowser.WEBVIEW, device.browser)
     }
 
     @Test
@@ -96,7 +96,7 @@ class GuestDeviceTest {
                 "Chrome/124.0.0.0 Mobile Safari/537.36",
         )
         assertEquals("", device.model)
-        assertEquals("10", device.systemVersion)
+        assertEquals("", device.systemVersion)
     }
 
     @Test
@@ -201,7 +201,7 @@ class PortalPagesTest {
         )
         for (page in pages) {
             assertFalse(page.contains("https://"))
-            assertFalse(page.contains("<script"))
+            assertFalse(page.contains("<script src"))
             assertTrue(page.contains("prefers-color-scheme:dark"))
         }
     }
@@ -436,14 +436,188 @@ class GuestListTest {
     }
 
     @Test
-    fun `each device carries its cleaned name and what its passwords did`() {
+    fun `each device carries its cleaned name, what its passwords did and its message`() {
         val rows = guestRows(
-            present = listOf("172.21.10.81" to "DESKTOP-7H2K9LQ", "172.21.10.203" to "Galaxy-S10", "172.21.10.57" to null),
+            present = listOf(
+                HotspotDevice("172.21.10.81", "DESKTOP-7H2K9LQ", "02:00:00:00:00:02"),
+                HotspotDevice("172.21.10.203", "Galaxy-S10", "02:00:00:00:00:03"),
+                HotspotDevice("172.21.10.57", null, null),
+            ),
             outcomes = mapOf("172.21.10.203" to (PortalOutcome.JOKE to 3)),
+            notes = mapOf("172.21.10.57" to "hello"),
         )
-        assertEquals(PortalGuestRow("172.21.10.81", null), rows[0])
-        assertEquals(PortalGuestRow("172.21.10.203", "Galaxy S10", PortalOutcome.JOKE, 3), rows[1])
-        assertEquals(PortalGuestRow("172.21.10.57", null), rows[2])
+        assertEquals(PortalGuestRow("172.21.10.81", null, mac = "02:00:00:00:00:02"), rows[0])
+        assertEquals(PortalGuestRow("172.21.10.203", "Galaxy S10", PortalOutcome.JOKE, 3, "02:00:00:00:00:03"), rows[1])
+        assertEquals(PortalGuestRow("172.21.10.57", null, note = "hello"), rows[2])
+    }
+}
+
+class GuestAccuracyTest {
+
+    @Test
+    fun `names come from the lease of the device's own hardware address`() {
+        val log = """
+            [swlan0.DHCP] Transmitting DhcpAckPacket with lease clientId: 01, hwAddr: 02:00:00:00:00:0a, netAddr: 172.21.10.11/24, expTime: 100,hostname: iPhone-old
+            [swlan0.DHCP] Transmitting DhcpAckPacket with lease clientId: 02, hwAddr: 02:00:00:00:00:0B, netAddr: 172.21.10.11/24, expTime: 200,hostname: null
+            [swlan0.DHCP] Transmitting DhcpAckPacket with lease clientId: 03, hwAddr: 02:00:00:00:00:0c, netAddr: 172.21.10.12/24, expTime: 300,hostname: S10
+        """.trimIndent()
+        val byMac = parseDhcpNamesByMac(log)
+        assertEquals("iPhone-old", byMac["02:00:00:00:00:0a"])
+        assertNull(byMac["02:00:00:00:00:0b"])
+        assertTrue(byMac.containsKey("02:00:00:00:00:0b"))
+        assertEquals("S10", byMac["02:00:00:00:00:0c"])
+    }
+
+    @Test
+    fun `chrome's frozen android version is left out, the sign-in window's real one kept`() {
+        val chrome = guestDeviceOf("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36")
+        assertEquals("", chrome.systemVersion)
+        assertEquals("", chrome.model)
+        assertEquals("أندرويد · كروم", PortalPages.describeDevice(chrome, PortalLanguage.ARABIC))
+
+        val window = guestDeviceOf(
+            "Mozilla/5.0 (Linux; Android 12; SM-G973F Build/SP1A.210812.016; wv) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Version/4.0 Chrome/141.0.0.0 Mobile Safari/537.36",
+        )
+        assertEquals("12", window.systemVersion)
+        assertEquals("SM-G973F", window.model)
+        assertEquals("أندرويد 12 · نافذة تسجيل الدخول", PortalPages.describeDevice(window, PortalLanguage.ARABIC))
+    }
+
+    @Test
+    fun `samsung internet's model loses its brand prefix`() {
+        val device = guestDeviceOf("Mozilla/5.0 (Linux; Android 12; SAMSUNG SM-G973F) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/20.0 Chrome/106.0 Mobile Safari/537.36")
+        assertEquals("SM-G973F", device.model)
+        assertEquals("12", device.systemVersion)
+    }
+
+    @Test
+    fun `ios 26 is read from safari's version, a frozen 18_6 alone is left out`() {
+        val safari = guestDeviceOf("Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1")
+        assertEquals("26", safari.systemVersion)
+        val window = guestDeviceOf("Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148")
+        assertEquals("", window.systemVersion)
+        val older = guestDeviceOf("Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1")
+        assertEquals("17", older.systemVersion)
+    }
+}
+
+class PortalLayoutTest {
+
+    private val text = PortalBlock("text000001", BlockKind.TEXT, text = "أهلين <b>\nسطر ثاني", size = TextSize.LARGE, isBold = true, color = BlockColor.RED)
+    private val video = PortalBlock("video00001", BlockKind.VIDEO, media = "abc123def456.mp4", hasSound = true, loops = false)
+
+    @Test
+    fun `a new block goes under the sign-in header and at the top of the joke page`() {
+        val layout = PortalLayout().adding(PortalPageKind.LOGIN, text).adding(PortalPageKind.JOKE, video)
+        assertEquals(PortalPiece.Custom(text), layout.login[1])
+        assertEquals(PortalPiece.Custom(video), layout.joke[0])
+    }
+
+    @Test
+    fun `blocks move, parts that must stay cannot be removed, hidden ones come back in place`() {
+        var layout = PortalLayout().adding(PortalPageKind.JOKE, video)
+        layout = layout.moving(PortalPageKind.JOKE, 0, +2)
+        assertEquals(PortalPiece.Custom(video), layout.joke[2])
+        assertEquals(layout, layout.moving(PortalPageKind.JOKE, 0, -1))
+
+        val alert = layout.joke.indexOf(PortalPiece.Builtin(BuiltinPart.JOKE_ALERT))
+        assertEquals(layout, layout.removing(PortalPageKind.JOKE, alert))
+
+        val cat = layout.joke.indexOf(PortalPiece.Builtin(BuiltinPart.JOKE_MEDIA))
+        val hidden = layout.removing(PortalPageKind.JOKE, cat)
+        assertEquals(listOf(BuiltinPart.JOKE_MEDIA), hidden.hiddenParts(PortalPageKind.JOKE))
+        val back = hidden.restoring(PortalPageKind.JOKE, BuiltinPart.JOKE_MEDIA)
+        assertTrue(back.hiddenParts(PortalPageKind.JOKE).isEmpty())
+        assertEquals(PortalPiece.Builtin(BuiltinPart.JOKE_MEDIA), back.joke.first { it is PortalPiece.Builtin })
+    }
+
+    @Test
+    fun `the layout survives its own file and bad files fall back`() {
+        val layout = PortalLayout().adding(PortalPageKind.LOGIN, text).adding(PortalPageKind.JOKE, video)
+        assertEquals(layout, portalLayoutOf(layout.toJson()))
+        assertEquals(setOf("abc123def456.mp4"), layout.mediaInUse())
+        assertEquals(PortalLayout(), portalLayoutOf("not json"))
+        assertEquals(PortalLayout(), portalLayoutOf(null))
+        val broken = """{"login":[{"kind":"IMAGE","media":"../../etc/passwd"}],"joke":[]}"""
+        val repaired = portalLayoutOf(broken)
+        assertTrue(repaired.login.none { it is PortalPiece.Custom })
+        assertTrue(PortalPiece.Builtin(BuiltinPart.JOKE_ALERT) in repaired.joke)
+    }
+
+    @Test
+    fun `blocks are drawn escaped, with their own look`() {
+        val html = PortalPages.blockHtml(text, PortalLanguage.ARABIC, "/media/")
+        assertEquals("""<p class="blk txt s-l b c-red" dir="auto">أهلين &lt;b&gt;<br>سطر ثاني</p>""", html)
+        val clip = PortalPages.blockHtml(video, PortalLanguage.ARABIC, "/media/")
+        assertTrue(clip.contains("""src="/media/abc123def456.mp4""""))
+        assertTrue(clip.contains("""data-sound="1""""))
+        assertFalse(clip.contains(" loop"))
+        assertTrue(clip.contains("اضغط للصوت"))
+        assertEquals("", PortalPages.blockHtml(video.copy(media = "../x.mp4"), PortalLanguage.ARABIC, "/media/"))
+    }
+
+    @Test
+    fun `the pages draw the owner's blocks where he put them, and a guest's message on top`() {
+        val layout = PortalLayout().adding(PortalPageKind.LOGIN, text)
+        val page = PortalPages.login(
+            PortalLanguage.ARABIC,
+            isWrong = false,
+            extras = PortalPages.Extras(layout.login, note = "تعال"),
+        )
+        val header = page.indexOf("""<header class="hero">""")
+        val block = page.indexOf("أهلين")
+        val card = page.indexOf("""<main class="card">""")
+        assertTrue(header in 0 until block && block < card)
+        assertTrue(page.indexOf("""<div class="note"""") in 0 until header)
+        assertTrue(page.contains("data-swap"))
+    }
+}
+
+class PortalMediaTest {
+
+    @Test
+    fun `byte ranges as phones ask for them`() {
+        assertEquals(0L..999L, parseByteRange("bytes=0-", 1000))
+        assertEquals(100L..199L, parseByteRange("bytes=100-199", 1000))
+        assertEquals(500L..999L, parseByteRange("bytes=-500", 1000))
+        assertEquals(900L..999L, parseByteRange("bytes=900-5000", 1000))
+        assertTrue(parseByteRange("bytes=1000-", 1000)!!.isEmpty())
+        assertNull(parseByteRange(null, 1000))
+        assertNull(parseByteRange("items=0-1", 1000))
+    }
+
+    @Test
+    fun `media is streamed whole or in part, and only from the media folder`() {
+        val folder = java.nio.file.Files.createTempDirectory("portal-media").toFile()
+        java.io.File(folder, "abc123def456.mp4").writeBytes(ByteArray(1000) { (it % 256).toByte() })
+        val server = PortalServer(
+            port = 0,
+            passwords = { PortalPasswords("1234", "") },
+            onInternet = {},
+            mediaDir = { folder },
+        )
+        fun fetch(path: String, range: String? = null): ByteArray {
+            val head = "GET /media/$path HTTP/1.1\r\nHost: x\r\n" + (range?.let { "Range: $it\r\n" } ?: "") + "\r\n"
+            val request = readPortalRequest(ByteArrayInputStream(head.toByteArray()))!!
+            val out = java.io.ByteArrayOutputStream()
+            server.sendMedia(path, request, out)
+            return out.toByteArray()
+        }
+
+        val whole = String(fetch("abc123def456.mp4"), Charsets.ISO_8859_1)
+        assertTrue(whole.startsWith("HTTP/1.1 200 OK\r\n"))
+        assertTrue(whole.contains("Content-Type: video/mp4"))
+        assertTrue(whole.contains("Content-Length: 1000\r\n"))
+
+        val part = String(fetch("abc123def456.mp4", "bytes=10-19"), Charsets.ISO_8859_1)
+        assertTrue(part.startsWith("HTTP/1.1 206 Partial Content\r\n"))
+        assertTrue(part.contains("Content-Range: bytes 10-19/1000"))
+        assertEquals(10, part.substringAfter("\r\n\r\n").length)
+
+        assertTrue(String(fetch("../secret.mp4"), Charsets.ISO_8859_1).startsWith("HTTP/1.1 404"))
+        assertTrue(String(fetch("abc123def456.mp4", "bytes=5000-"), Charsets.ISO_8859_1).startsWith("HTTP/1.1 416"))
+        folder.deleteRecursively()
     }
 }
 

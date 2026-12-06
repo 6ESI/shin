@@ -181,15 +181,48 @@ class TetherClient {
         service().setPortal(mode, port)
     }
 
-    /** The hotspot's devices now, as (address, host name or null); see ITetherService.getGuests. */
-    suspend fun guests(): List<Pair<String, String?>> = withContext(Dispatchers.IO) {
+    /** The hotspot's devices now; see ITetherService.getGuests. */
+    suspend fun guests(): List<HotspotDevice> = withContext(Dispatchers.IO) {
         val json = JSONObject(service().guests)
         if (json.has("error")) error(json.getString("error"))
         val list = json.getJSONArray("guests")
         List(list.length()) { index ->
             val guest = list.getJSONObject(index)
-            guest.getString("address") to guest.optString("name").takeIf { !guest.isNull("name") && it.isNotEmpty() }
+            HotspotDevice(
+                address = guest.getString("address"),
+                hostname = guest.optString("name").takeIf { !guest.isNull("name") && it.isNotEmpty() },
+                mac = guest.optString("mac").takeIf { !guest.isNull("mac") && it.isNotEmpty() },
+            )
         }
+    }
+
+    /** The hotspot's name and blocked devices; see ITetherService.getHotspotInfo. */
+    suspend fun hotspotInfo(): HotspotInfo = withContext(Dispatchers.IO) {
+        val json = JSONObject(service().hotspotInfo)
+        if (json.has("error")) error(json.getString("error"))
+        hotspotInfoOf(json)
+    }
+
+    /** Renames the hotspot; see ITetherService.setHotspotName. */
+    suspend fun setHotspotName(ssid: String): HotspotInfo = withContext(Dispatchers.IO) {
+        val json = JSONObject(service().setHotspotName(ssid))
+        if (json.has("error")) error(json.getString("error"))
+        hotspotInfoOf(json)
+    }
+
+    /** Blocks or lets back a device by its Wi-Fi address; see ITetherService.setClientBlocked. */
+    suspend fun setClientBlocked(mac: String, blocked: Boolean): HotspotInfo = withContext(Dispatchers.IO) {
+        val json = JSONObject(service().setClientBlocked(mac, blocked))
+        if (json.has("error")) error(json.getString("error"))
+        hotspotInfoOf(json)
+    }
+
+    private fun hotspotInfoOf(json: JSONObject): HotspotInfo {
+        val blocked = json.optJSONArray("blocked")
+        return HotspotInfo(
+            ssid = json.optString("ssid").takeIf { !json.isNull("ssid") && it.isNotEmpty() },
+            blocked = if (blocked == null) emptyList() else List(blocked.length()) { index -> blocked.getString(index) },
+        )
     }
 
     /** Host names of the hotspot's devices by IPv4 address; see ITetherService.getGuestNames. */

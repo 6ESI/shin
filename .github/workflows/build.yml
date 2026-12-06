@@ -91,6 +91,24 @@ jobs:
             echo "::warning title=Device names::could not download Google Play's device list; model codes will show as they are"
           fi
 
+      - name: Signing key
+        # The owner's own key, kept as the GitHub secret SHIN_SIGNING_KEY
+        # (base64 of a PKCS12 file whose password is below; the file itself
+        # is the secret). Every build then signs the same, so an update
+        # installs over the last one and keeps the app's settings and media.
+        # Without the secret the release APK signs with the runner's debug key.
+        env:
+          SHIN_SIGNING_KEY: ${{ secrets.SHIN_SIGNING_KEY }}
+        run: |
+          if [ -n "$SHIN_SIGNING_KEY" ]; then
+            echo "$SHIN_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/shin-release.p12"
+            printf 'storeFile=%s\nstorePassword=shin-release\nkeyAlias=shin\nkeyPassword=shin-release\n' \
+              "$RUNNER_TEMP/shin-release.p12" > keystore.properties
+            echo "::notice title=Signing::release APK signed with the owner's key"
+          else
+            echo "::warning title=Signing::SHIN_SIGNING_KEY is not set; the release APK uses a throwaway debug key"
+          fi
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
 

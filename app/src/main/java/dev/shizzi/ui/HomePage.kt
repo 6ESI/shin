@@ -5,6 +5,13 @@ import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.semantics.Role
+import dev.shizzi.PortalBoard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,6 +91,7 @@ data class HomeActions(
     val onOpenSettings: () -> Unit,
     val onOpenEasterEgg: () -> Unit,
     val onCloseInternet: () -> Unit,
+    val onOpenEditor: () -> Unit,
 )
 
 /** Where a session stands, in the words the home screen uses. */
@@ -134,11 +142,117 @@ fun HomePage(
             if (rememberWirelessDebugging()) SafetyNote()
             GuestsCard(guests = board.guests, isRunning = stage == PortalStage.PORTAL || stage == PortalStage.OPEN, isOpen = board.isInternetOpen)
             PasswordsCard(passwords = passwords, onEdit = actions.onOpenSettings)
+            EditorEntry(onOpen = actions.onOpenEditor)
         }
 
         StatusRow(state = state, onVersionClick = actions.onOpenEasterEgg)
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
+}
+
+@Composable
+private fun EditorEntry(onOpen: () -> Unit) {
+    val colors = ShizziTheme.colors
+    Card {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Brush, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.size(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.editor_title), color = colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.editor_card_hint), color = colors.onSurfaceMuted, fontSize = 13.sp, lineHeight = 19.sp)
+                }
+            }
+            PrimaryAction(text = stringResource(R.string.editor_open), onClick = onOpen)
+        }
+    }
+}
+
+/** What the owner can do about one device: leave it a message, or cut it off the hotspot. */
+@Composable
+private fun GuestDialog(guest: PortalGuestRow, onDismiss: () -> Unit) {
+    val colors = ShizziTheme.colors
+    var note by remember(guest.address) { mutableStateOf(guest.note.orEmpty()) }
+    var isConfirmingBlock by remember(guest.address) { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        title = {
+            Column {
+                Text(guest.name ?: stringResource(R.string.home_guest_no_name), color = colors.onSurface)
+                Text(
+                    guest.address,
+                    color = colors.onSurfaceMuted,
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Monospace,
+                    style = androidx.compose.ui.text.TextStyle(textDirection = TextDirection.Ltr),
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.guest_dialog_message), color = colors.onSurface, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.guest_dialog_message_hint), color = colors.onSurfaceMuted, fontSize = 13.sp)
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(300) },
+                    minLines = 2,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = colors.onSurface,
+                        unfocusedTextColor = colors.onSurface,
+                        focusedBorderColor = colors.primary,
+                        unfocusedBorderColor = colors.border,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryAction(
+                        text = stringResource(R.string.guest_dialog_send),
+                        enabled = note.isNotBlank(),
+                        onClick = {
+                            PortalBoard.sendNote(guest.address, note)
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (guest.note != null) {
+                        TextButton(
+                            onClick = {
+                                PortalBoard.sendNote(guest.address, null)
+                                onDismiss()
+                            },
+                            modifier = Modifier.heightIn(min = 52.dp),
+                        ) { Text(stringResource(R.string.guest_dialog_remove_message), color = colors.danger) }
+                    }
+                }
+
+                Divider()
+                Text(stringResource(R.string.guest_dialog_block), color = colors.onSurface, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.guest_dialog_block_hint), color = colors.onSurfaceMuted, fontSize = 13.sp)
+                val mac = guest.mac
+                when {
+                    mac == null -> Text(stringResource(R.string.guest_dialog_no_mac), color = colors.caution, fontSize = 13.sp)
+                    !isConfirmingBlock -> DangerAction(text = stringResource(R.string.guest_dialog_block), onClick = { isConfirmingBlock = true })
+                    else -> Button(
+                        onClick = {
+                            PortalBoard.block(mac, blocked = true)
+                            onDismiss()
+                        },
+                        shape = ButtonShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.surface),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    ) { Text(stringResource(R.string.guest_dialog_block_confirm), fontWeight = FontWeight.Bold) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.guest_dialog_close)) } },
+    )
 }
 
 @Composable
@@ -461,6 +575,7 @@ private fun SectionTitle(text: String, trailing: @Composable (() -> Unit)? = nul
 @Composable
 private fun GuestsCard(guests: List<PortalGuestRow>, isRunning: Boolean, isOpen: Boolean) {
     val colors = ShizziTheme.colors
+    var openedAddress by remember { mutableStateOf<String?>(null) }
     Card {
         Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)) {
             SectionTitle(text = stringResource(R.string.home_guests)) {
@@ -488,10 +603,14 @@ private fun GuestsCard(guests: List<PortalGuestRow>, isRunning: Boolean, isOpen:
             } else {
                 for (guest in guests) {
                     Divider()
-                    GuestRow(guest = guest, isOpen = isOpen)
+                    GuestRow(guest = guest, isOpen = isOpen, onClick = { openedAddress = guest.address })
                 }
             }
         }
+    }
+
+    guests.firstOrNull { it.address == openedAddress }?.let { guest ->
+        GuestDialog(guest = guest, onDismiss = { openedAddress = null })
     }
 }
 
@@ -501,10 +620,13 @@ private fun Divider() {
 }
 
 @Composable
-private fun GuestRow(guest: PortalGuestRow, isOpen: Boolean) {
+private fun GuestRow(guest: PortalGuestRow, isOpen: Boolean, onClick: () -> Unit) {
     val colors = ShizziTheme.colors
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -534,6 +656,14 @@ private fun GuestRow(guest: PortalGuestRow, isOpen: Boolean) {
                 fontFamily = FontFamily.Monospace,
                 style = androidx.compose.ui.text.TextStyle(textDirection = TextDirection.Ltr),
             )
+            if (guest.note != null) {
+                Text(
+                    text = stringResource(R.string.home_guest_has_note),
+                    color = colors.secondaryLink(),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
         Spacer(Modifier.size(8.dp))
         GuestStatus(guest = guest, isOpen = isOpen)

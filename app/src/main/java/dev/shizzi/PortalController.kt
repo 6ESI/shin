@@ -20,10 +20,17 @@ class PortalController(
     private val scope: CoroutineScope,
     private val controller: TetherClient,
     private val settingsStore: () -> SettingsStore,
-) {
+) : PortalActions {
 
     private val alerts = ConnectionAlerts(context)
     private val deviceNames = DeviceNames.fromAssets(context)
+
+    init {
+        PortalLayoutStore.load(context)
+    }
+
+    /** Messages the owner left for guests, by address; kept only while the session runs. */
+    private val notes = ConcurrentHashMap<String, String>()
 
     @Volatile
     private var mode = MODE_PORTAL
@@ -41,7 +48,7 @@ class PortalController(
 
     /** The devices on the hotspot at the last reading, with the names they gave. */
     @Volatile
-    private var present: List<Pair<String, String?>> = emptyList()
+    private var present: List<HotspotDevice> = emptyList()
     private var guestRead: Job? = null
     private var lastGuestRead = 0L
     private var lastListedCount = -1
@@ -92,13 +99,14 @@ class PortalController(
         lastGuestRead = 0L
         lastListedCount = -1
         outcomes.clear()
+        notes.clear()
         present = emptyList()
         PortalBoard.reset()
     }
 
     /** The owner closed the internet from the app: every guest is back on the sign-in page. */
     @Synchronized
-    fun closeInternet() {
+    override fun closeInternet() {
         if (mode == MODE_PORTAL) return
         mode = MODE_PORTAL
         SessionLog.info("portal: internet closed from the app")
@@ -127,7 +135,52 @@ class PortalController(
     }
 
     private fun publishGuests() {
-        PortalBoard.update { board -> board.copy(guests = guestRows(present, outcomes)) }
+        PortalBoard.update { board -> board.copy(guests = guestRows(present, outcomes, notes)) }
+    }
+
+    /** Shown at the top of that guest's sign-in and joke pages until removed or the session ends. */
+    override fun sendNote(address: String, text: String?) {
+        val message = text?.trim()?.take(MAX_NOTE_LENGTH)
+        if (message.isNullOrEmpty()) notes.remove(address) else notes[address] = message
+        SessionLog.info("portal: ${if (message.isNullOrEmpty()) "removed the" else "left a"} message for a guest")
+        publishGuests()
+    }
+
+    override fun block(mac: String, blocked: Boolean) {
+        scope.launch {
+            runCatching { controller.setClientBlocked(mac, blocked) }
+                .onSuccess { info ->
+                    PortalBoard.update { board -> board.copy(hotspot = info) }
+                    PortalBoard.notify(isSuccess = true, detail = mac)
+                    refreshGuests()
+                }
+                .onFailure { failure ->
+                    SessionLog.warn("hotspot: could not ${if (blocked) "block" else "unblock"} a device: ${failure.message}")
+                    PortalBoard.notify(isSuccess = false, detail = failure.message.orEmpty())
+                }
+        }
+    }
+
+    override fun rename(ssid: String) {
+        scope.launch {
+            runCatching { controller.setHotspotName(ssid) }
+                .onSuccess { info ->
+                    PortalBoard.update { board -> board.copy(hotspot = info) }
+                    PortalBoard.notify(isSuccess = true, detail = info.ssid.orEmpty())
+                }
+                .onFailure { failure ->
+                    SessionLog.warn("hotspot: could not rename: ${failure.message}")
+                    PortalBoard.notify(isSuccess = false, detail = failure.message.orEmpty())
+                }
+        }
+    }
+
+    override fun refreshHotspot() {
+        scope.launch {
+            runCatching { controller.hotspotInfo() }
+                .onSuccess { info -> PortalBoard.update { board -> board.copy(hotspot = info) } }
+                .onFailure { failure -> SessionLog.warn("hotspot: could not read its settings: ${failure.message}") }
+        }
     }
 
     private fun ensureServer() {
@@ -148,12 +201,16 @@ class PortalController(
             guestName = ::guestNameAt,
             modelName = deviceNames::nameOf,
             onOutcome = ::recordOutcome,
+            layout = { PortalLayoutStore.layout.value },
+            mediaDir = PortalLayoutStore::mediaDir,
+            noteFor = { address -> notes[address] },
         )
         runCatching { started.start() }
             .onSuccess {
                 server = started
-                PortalBoard.onCloseInternet = ::closeInternet
+                PortalBoard.actions = this
                 PortalBoard.update { board -> board.copy(isRunning = true, isInternetOpen = mode == MODE_INTERNET) }
+                refreshHotspot()
             }
             .onFailure { failure -> SessionLog.error("portal: could not serve on port ${PortalServer.PORT}: ${failure.message}") }
     }
@@ -202,7 +259,7 @@ class PortalController(
      * page is drawn without a name rather than late.
      */
     private fun guestNameAt(address: String): String? {
-        present.firstOrNull { (seen, _) -> seen == address }?.second?.let { return it }
+        present.firstOrNull { device -> device.address == address }?.hostname?.let { return it }
         return runCatching { runBlocking { withTimeout(NAME_TIMEOUT_MS) { controller.guestNames() } }[address] }
             .onFailure { failure -> SessionLog.warn("portal: could not read device names: ${failure.message}") }
             .getOrNull()
@@ -239,5 +296,6 @@ class PortalController(
         private const val GUEST_REFRESH_MS = 10_000L
         private const val NAME_ATTEMPTS = 3
         private const val NAME_RETRY_MS = 2_000L
+        private const val MAX_NOTE_LENGTH = 300
     }
 }

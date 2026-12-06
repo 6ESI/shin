@@ -88,16 +88,26 @@ class TetherService : ITetherService.Stub {
         runCatching { session.setPortal(mode, port) }
             .getOrElse { failure -> sessionError("setPortal", failure) }
 
+    private val hotspot: HotspotConfig by lazy { HotspotConfig(shellContext) }
+
+    override fun getHotspotInfo(): String = hotspotCall { hotspot.info() }
+
+    override fun setHotspotName(ssid: String): String = hotspotCall { hotspot.rename(ssid) }
+
+    override fun setClientBlocked(mac: String, blocked: Boolean): String = hotspotCall { hotspot.setBlocked(mac, blocked) }
+
+    private fun hotspotCall(call: () -> String): String =
+        runCatching(call).getOrElse { failure ->
+            val reason = failure.cause?.message ?: failure.message
+            JSONObject().put("error", "${(failure.cause ?: failure).javaClass.simpleName}: $reason").toString()
+        }
+
     override fun getGuests(): String =
         runCatching { session.guests() }
             .getOrElse { failure -> JSONObject().put("error", "${failure.javaClass.simpleName}: ${failure.message}").toString() }
 
     override fun getGuestNames(): String =
-        runCatching {
-            val log = UpstreamInspector().observeNetworkStack()
-            check(!log.didTimeout) { "dumpsys network_stack timed out" }
-            JSONObject(parseDhcpHostnames(log.rawOutput)).toString()
-        }.getOrElse { failure ->
+        runCatching { session.guestNames() }.getOrElse { failure ->
             JSONObject().put("error", "${failure.javaClass.simpleName}: ${failure.message}").toString()
         }
 

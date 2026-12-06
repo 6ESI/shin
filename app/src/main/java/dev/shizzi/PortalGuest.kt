@@ -117,16 +117,28 @@ data class GuestDevice(
 
 enum class GuestSystem { ANDROID, IPHONE, IPAD, WINDOWS, MAC, LINUX }
 
-enum class GuestBrowser { SAMSUNG, EDGE, OPERA, FIREFOX, CHROME, SAFARI }
+/**
+ * WEBVIEW is an app's built-in page viewer, which is what the phone's own
+ * "Sign in to network" window is on Android: its User-Agent carries "; wv)".
+ */
+enum class GuestBrowser { SAMSUNG, EDGE, OPERA, FIREFOX, CHROME, SAFARI, WEBVIEW }
 
-private val ANDROID_VERSION = Regex("""Android (\d+(?:\.\d+)?)""")
-private val APPLE_VERSION = Regex("""OS (\d+)[_.]\d""")
+private val ANDROID_VERSION = Regex("""Android (\d+(?:\.\d+){0,2})""")
+private val APPLE_VERSION = Regex("""OS (\d+)[_.](\d+)""")
+private val SAFARI_VERSION = Regex("""Version/(\d+)""")
 
 // The model sits after the Android version: "Android 14; SM-A546E Build/..." or
 // "Android 14; SM-A546E)". Chrome's reduced User-Agent writes "K" instead.
 private val ANDROID_MODEL = Regex("""Android [\d.]+; ([^;)]+?)(?: Build/[^;)]*)?[;)]""")
 private val PLAIN_MODEL = Regex("""^[A-Za-z0-9][A-Za-z0-9 ._+-]{1,39}$""")
 
+/**
+ * Reads the User-Agent, saying nothing it cannot be sure of. Browsers now
+ * hide details: Chrome and Samsung Internet send "Android 10; K" whatever the
+ * phone (a frozen version and no model), and Safari from iOS 26 sends iOS
+ * 18_6 next to its real "Version/26". A frozen version is left out rather
+ * than shown wrong; a real one (the sign-in window still sends it) is kept.
+ */
 fun guestDeviceOf(userAgent: String): GuestDevice {
     val system = when {
         "iPhone" in userAgent -> GuestSystem.IPHONE
@@ -137,14 +149,17 @@ fun guestDeviceOf(userAgent: String): GuestDevice {
         "Linux" in userAgent -> GuestSystem.LINUX
         else -> null
     }
+    val rawModel = if (system == GuestSystem.ANDROID) ANDROID_MODEL.find(userAgent)?.groupValues?.get(1)?.trim().orEmpty() else ""
+    val isReduced = system == GuestSystem.ANDROID && rawModel == "K"
     val version = when (system) {
-        GuestSystem.ANDROID -> ANDROID_VERSION.find(userAgent)?.groupValues?.get(1)
-        GuestSystem.IPHONE, GuestSystem.IPAD -> APPLE_VERSION.find(userAgent)?.groupValues?.get(1)
+        GuestSystem.ANDROID -> if (isReduced) "" else ANDROID_VERSION.find(userAgent)?.groupValues?.get(1)
+        GuestSystem.IPHONE, GuestSystem.IPAD -> appleVersionOf(userAgent)
         else -> null
     }.orEmpty()
-    val model = if (system == GuestSystem.ANDROID) androidModelOf(userAgent) else ""
+    val model = if (system == GuestSystem.ANDROID && !isReduced) androidModelOf(rawModel) else ""
 
     val browser = when {
+        system == GuestSystem.ANDROID && "; wv)" in userAgent -> GuestBrowser.WEBVIEW
         "SamsungBrowser" in userAgent -> GuestBrowser.SAMSUNG
         "EdgA" in userAgent || "EdgiOS" in userAgent || "Edg/" in userAgent -> GuestBrowser.EDGE
         "OPR/" in userAgent || "OPT/" in userAgent -> GuestBrowser.OPERA
@@ -156,10 +171,27 @@ fun guestDeviceOf(userAgent: String): GuestDevice {
     return GuestDevice(system, version, model, browser)
 }
 
-private fun androidModelOf(userAgent: String): String {
-    val model = ANDROID_MODEL.find(userAgent)?.groupValues?.get(1)?.trim().orEmpty()
+/**
+ * The iOS major version. Safari's "Version/26" is the real one from iOS 26 on,
+ * where the OS field stays at 18_6; an 18_6 with no Version (the sign-in
+ * window) may be either, so it is left out.
+ */
+private fun appleVersionOf(userAgent: String): String? {
+    val os = APPLE_VERSION.find(userAgent)?.groupValues ?: return null
+    val safari = SAFARI_VERSION.find(userAgent)?.groupValues?.get(1)?.toIntOrNull()
+    val isFrozen = os[1] == "18" && os[2] == "6"
     return when {
-        model == "K" || model.equals("wv", ignoreCase = true) -> ""
+        safari != null && safari >= 26 -> safari.toString()
+        isFrozen -> null
+        else -> os[1]
+    }
+}
+
+private fun androidModelOf(token: String): String {
+    // Samsung Internet writes "SAMSUNG SM-G973F"; the code is what the table knows.
+    val model = token.removePrefix("SAMSUNG ").removePrefix("samsung ").trim()
+    return when {
+        model.equals("wv", ignoreCase = true) || model.equals("K", ignoreCase = true) -> ""
         PLAIN_MODEL.matches(model) -> model
         else -> ""
     }
@@ -212,6 +244,24 @@ fun guestCallOf(name: String?, device: GuestDevice, modelName: String): GuestCal
         modelName.isNotEmpty() -> GuestCall.Model(modelName)
         else -> GuestCall.Nobody
     }
+}
+
+private val DHCP_LEASE_BY_MAC =
+    Regex("""hwAddr: ([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}), netAddr: \d{1,3}(?:\.\d{1,3}){3}/\d+, expTime: -?\d+,\s*hostname: ([^\s,]*)""")
+
+/**
+ * Host names by Wi-Fi hardware address (lower case), from the same DHCP log.
+ * This is the reliable way to name a device: an IP address can pass from one
+ * device to another, its hardware address cannot. A device's newest lease
+ * wins; one that gave no name maps to null.
+ */
+fun parseDhcpNamesByMac(log: String): Map<String, String?> {
+    val names = LinkedHashMap<String, String?>()
+    for (match in DHCP_LEASE_BY_MAC.findAll(log)) {
+        val (mac, hostname) = match.destructured
+        names[mac.lowercase()] = hostname.takeIf { it.isNotEmpty() && it != "null" }
+    }
+    return names
 }
 
 private val DHCP_LEASE = Regex("""netAddr: (\d{1,3}(?:\.\d{1,3}){3})/\d+, expTime: -?\d+,\s*hostname: ([^\s,]*)""")
