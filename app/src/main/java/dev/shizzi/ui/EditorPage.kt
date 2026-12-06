@@ -113,6 +113,7 @@ fun EditorPage(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     // A small file read; done before the first frame so the preview finds the media folder.
     remember(context) { PortalLayoutStore.load(context) }
+    LaunchedEffect(Unit) { PortalLayoutStore.ensurePosters() }
 
     val layout by PortalLayoutStore.layout.collectAsState()
     var page by remember { mutableStateOf(PortalPageKind.JOKE) }
@@ -297,6 +298,7 @@ private fun Preview(layout: PortalLayout, page: PortalPageKind) {
     val theme = if (colors.isDark) PortalTheme.DARK else PortalTheme.LIGHT
     val prefix = PortalLayoutStore.mediaDir()?.let { "file://${it.absolutePath}/" } ?: "/media/"
     val html = remember(layout, page, language, theme, prefix) { previewHtml(layout, page, language, theme, prefix) }
+    val pageBackground = if (colors.isDark) 0xFF0B1120.toInt() else 0xFFEEF1F6.toInt()
 
     Column {
         Text(
@@ -318,7 +320,7 @@ private fun Preview(layout: PortalLayout, page: PortalPageKind) {
                         settings.javaScriptEnabled = true
                         settings.allowFileAccess = true
                         settings.mediaPlaybackRequiresUserGesture = true
-                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        setBackgroundColor(pageBackground)
                         // The preview is for looking: tapping Connect or a link goes nowhere.
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?) = true
@@ -343,7 +345,7 @@ private fun previewHtml(layout: PortalLayout, page: PortalPageKind, language: Po
             language,
             isWrong = false,
             theme = theme,
-            extras = PortalPages.Extras(layout.login, mediaPrefix = prefix),
+            extras = PortalPages.Extras(layout.login, mediaPrefix = prefix, isPreview = true),
         )
         PortalPageKind.JOKE -> {
             val now = Calendar.getInstance()
@@ -356,7 +358,7 @@ private fun previewHtml(layout: PortalLayout, page: PortalPageKind, language: Po
                 name = "S10",
                 modelName = "Galaxy S10",
             )
-            PortalPages.joke(language, visit, theme, PortalPages.Extras(layout.joke, mediaPrefix = prefix))
+            PortalPages.joke(language, visit, theme, PortalPages.Extras(layout.joke, mediaPrefix = prefix, isPreview = true))
         }
     }
 

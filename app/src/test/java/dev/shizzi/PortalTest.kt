@@ -536,7 +536,7 @@ class PortalLayoutTest {
     fun `the layout survives its own file and bad files fall back`() {
         val layout = PortalLayout().adding(PortalPageKind.LOGIN, text).adding(PortalPageKind.JOKE, video)
         assertEquals(layout, portalLayoutOf(layout.toJson()))
-        assertEquals(setOf("abc123def456.mp4"), layout.mediaInUse())
+        assertEquals(setOf("abc123def456.mp4", "abc123def456p.jpg"), layout.mediaInUse())
         assertEquals(PortalLayout(), portalLayoutOf("not json"))
         assertEquals(PortalLayout(), portalLayoutOf(null))
         val broken = """{"login":[{"kind":"IMAGE","media":"../../etc/passwd"}],"joke":[]}"""
@@ -554,6 +554,11 @@ class PortalLayoutTest {
         assertTrue(clip.contains("""data-sound="1""""))
         assertFalse(clip.contains(" loop"))
         assertTrue(clip.contains("اضغط للصوت"))
+        assertTrue(clip.contains("""poster="/media/abc123def456p.jpg""""))
+        val still = PortalPages.blockHtml(video, PortalLanguage.ARABIC, "file:///m/", isPreview = true)
+        assertFalse(still.contains("<video"))
+        assertTrue(still.contains("""src="file:///m/abc123def456p.jpg""""))
+        assertEquals(setOf("abc123def456.mp4", "abc123def456p.jpg"), PortalLayout().adding(PortalPageKind.JOKE, video).mediaInUse())
         assertEquals("", PortalPages.blockHtml(video.copy(media = "../x.mp4"), PortalLanguage.ARABIC, "/media/"))
     }
 

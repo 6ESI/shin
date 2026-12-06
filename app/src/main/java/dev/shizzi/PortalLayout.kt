@@ -69,9 +69,10 @@ data class PortalLayout(
         PortalPageKind.JOKE -> copy(joke = pieces)
     }
 
-    /** Every media file a block still uses, so the store can delete the rest. */
+    /** Every media file a block still uses, videos' still pictures included, so the store can delete the rest. */
     fun mediaInUse(): Set<String> = (login + joke)
-        .mapNotNull { piece -> (piece as? PortalPiece.Custom)?.block?.media?.takeIf { it.isNotEmpty() } }
+        .mapNotNull { piece -> (piece as? PortalPiece.Custom)?.block?.takeIf { it.media.isNotEmpty() } }
+        .flatMap { block -> if (block.kind == BlockKind.VIDEO) listOf(block.media, posterName(block.media)) else listOf(block.media) }
         .toSet()
 
     companion object {
@@ -232,6 +233,9 @@ private val MEDIA_NAME = Regex("""[a-z0-9]{6,40}\.(jpg|jpeg|png|webp|gif|mp4|web
 
 /** A media file name the store made itself: safe to put in a URL and a path. */
 fun isPortalMediaName(name: String): Boolean = MEDIA_NAME.matches(name)
+
+/** The still picture saved next to a video, shown until it plays and in the editor's preview. */
+fun posterName(video: String): String = video.substringBeforeLast('.') + "p.jpg"
 
 /** The Content-Type a media file is served with. */
 fun portalMediaType(name: String): String = when (name.substringAfterLast('.')) {

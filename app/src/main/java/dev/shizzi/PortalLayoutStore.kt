@@ -1,6 +1,8 @@
 package dev.shizzi
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +70,38 @@ object PortalLayoutStore {
             SessionLog.warn("editor: could not copy the picked file")
             return@withContext null
         }
+        if (extension in VIDEO_EXTENSIONS) savePoster(target, File(folder, posterName(name)))
         name
+    }
+
+    /**
+     * Saves one frame of the video as a JPEG. Guests see it until the video
+     * starts; the editor's preview shows it instead of the video, which an
+     * embedded page viewer may not draw inside a small framed box.
+     */
+    private fun savePoster(video: File, poster: File) {
+        val retriever = MediaMetadataRetriever()
+        runCatching {
+            retriever.setDataSource(video.absolutePath)
+            val frame = retriever.getScaledFrameAtTime(POSTER_AT_US, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, POSTER_SIZE, POSTER_SIZE)
+                ?: retriever.frameAtTime
+                ?: return@runCatching
+            poster.outputStream().use { output -> frame.compress(Bitmap.CompressFormat.JPEG, POSTER_QUALITY, output) }
+            frame.recycle()
+        }.onFailure { failure -> SessionLog.warn("editor: no still picture for the video: ${failure.message}") }
+        runCatching { retriever.release() }
+    }
+
+    /** Makes the still pictures that videos added before they existed still lack. */
+    suspend fun ensurePosters() = withContext(Dispatchers.IO) {
+        val folder = mediaDir() ?: return@withContext
+        for (name in mutable.value.mediaInUse()) {
+            val isVideo = name.substringAfterLast('.') in VIDEO_EXTENSIONS
+            if (!isVideo) continue
+            val poster = File(folder, posterName(name))
+            val video = File(folder, name)
+            if (!poster.exists() && video.exists()) savePoster(video, poster)
+        }
     }
 
     private fun save(layout: PortalLayout) {
@@ -90,6 +123,10 @@ object PortalLayoutStore {
         folder.listFiles()?.forEach { file -> if (file.name !in inUse) file.delete() }
     }
 
+    private val VIDEO_EXTENSIONS = setOf("mp4", "webm", "3gp", "mkv", "mov")
+    private const val POSTER_AT_US = 500_000L
+    private const val POSTER_SIZE = 720
+    private const val POSTER_QUALITY = 80
     private const val LAYOUT_FILE = "layout.json"
     private const val MEDIA_FOLDER = "media"
     private const val BUFFER = 64 * 1024

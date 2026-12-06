@@ -35,6 +35,8 @@ object PortalPages {
         val mediaPrefix: String = "/media/",
         /** A message from the owner to this guest, shown at the top. */
         val note: String? = null,
+        /** The editor's preview: videos are drawn as their still picture with a play mark. */
+        val isPreview: Boolean = false,
     )
 
     fun login(
@@ -47,7 +49,7 @@ object PortalPages {
         val error = if (isWrong) """<p class="error" role="alert">${text.wrong}</p>""" else ""
         val parts = extras.pieces.joinToString("\n") { piece ->
             when (piece) {
-                is PortalPiece.Custom -> blockHtml(piece.block, language, extras.mediaPrefix)
+                is PortalPiece.Custom -> blockHtml(piece.block, language, extras.mediaPrefix, extras.isPreview)
                 is PortalPiece.Builtin -> when (piece.part) {
                     BuiltinPart.LOGIN_HEADER -> """
                         <header class="hero">
@@ -95,7 +97,7 @@ object PortalPages {
 
         val parts = extras.pieces.joinToString("\n") { piece ->
             when (piece) {
-                is PortalPiece.Custom -> blockHtml(piece.block, language, extras.mediaPrefix)
+                is PortalPiece.Custom -> blockHtml(piece.block, language, extras.mediaPrefix, extras.isPreview)
                 is PortalPiece.Builtin -> when (piece.part) {
                     BuiltinPart.JOKE_MEDIA -> """<div class="media" aria-hidden="true">&#x1F639;</div>"""
                     BuiltinPart.JOKE_PUNCHLINE -> """<h1 class="punch">${text.punchline}</h1>"""
@@ -121,7 +123,12 @@ object PortalPages {
      * pictures and videos come from the portal's own media folder, so the
      * guest needs no internet to see them.
      */
-    internal fun blockHtml(block: PortalBlock, language: PortalLanguage, mediaPrefix: String): String = when (block.kind) {
+    internal fun blockHtml(
+        block: PortalBlock,
+        language: PortalLanguage,
+        mediaPrefix: String,
+        isPreview: Boolean = false,
+    ): String = when (block.kind) {
         BlockKind.TEXT -> {
             if (block.text.isBlank()) {
                 ""
@@ -145,14 +152,20 @@ object PortalPages {
         BlockKind.IMAGE ->
             if (!isPortalMediaName(block.media)) "" else """<img class="blk img" src="$mediaPrefix${block.media}" alt="">"""
         BlockKind.VIDEO -> {
+            val poster = "$mediaPrefix${posterName(block.media)}"
             if (!isPortalMediaName(block.media)) {
                 ""
+            } else if (isPreview) {
+                // An embedded page viewer may not draw a playing video inside a small framed
+                // box, so the editor shows the video's still picture and a play mark.
+                """<div class="blk vidbox still"><img class="vid" src="$poster" alt="" onerror="this.style.visibility='hidden'">""" +
+                    """<span class="playmark" aria-hidden="true">&#9654;</span></div>"""
             } else {
                 val loop = if (block.loops) " loop" else ""
                 val quiet = if (block.hasSound) "" else " muted autoplay"
                 val sound = if (block.hasSound) "1" else "0"
                 val unmute = if (language == PortalLanguage.ARABIC) "اضغط للصوت" else "Tap for sound"
-                """<div class="blk vidbox"><video class="vid" src="$mediaPrefix${block.media}" playsinline webkit-playsinline preload="auto" controls$loop$quiet data-sound="$sound"></video>""" +
+                """<div class="blk vidbox"><video class="vid" src="$mediaPrefix${block.media}" poster="$poster" playsinline webkit-playsinline preload="auto" controls$loop$quiet data-sound="$sound"></video>""" +
                     """<button type="button" class="unmute" hidden>$SPEAKER_ICON<span>$unmute</span></button></div>"""
             }
         }
@@ -559,6 +572,9 @@ button{height:54px;border:0;border-radius:10px;background:var(--accent);color:#f
 .joke .img{width:100%}
 .vidbox{position:relative}
 .vid{display:block;width:100%;max-height:70vh;border-radius:18px;background:#000}
+.still{min-height:180px;border-radius:18px;background:#000}
+.still .vid{height:auto;object-fit:cover}
+.playmark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:54px;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.7);pointer-events:none}
 .unmute{position:absolute;bottom:56px;inset-inline-end:12px;height:44px;margin:0;padding:0 16px;border-radius:22px;display:inline-flex;align-items:center;gap:8px;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .note{margin:12px 20px 0;padding:12px 14px;border-radius:12px;background:var(--card);border:1.5px solid var(--accent);color:var(--fg);font-weight:600;line-height:1.6}
 """.trimIndent().replace("\n", "")
