@@ -91,23 +91,46 @@ jobs:
             echo "::warning title=Device names::could not download Google Play's device list; model codes will show as they are"
           fi
 
+      - name: Restore the signing key
+        # The release APK must be signed with the same key every time, or an
+        # update cannot install over the last one without wiping the app's
+        # settings and media. The key lives in this repository's Actions cache:
+        # made once by the step below, restored here on every later build (each
+        # use keeps it alive; GitHub drops a cache unused for 7 days, and then a
+        # new key is made and the app must be reinstalled once).
+        # Pull requests never touch it.
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@v4
+        with:
+          path: ~/.shin-signing
+          key: shin-signing-key-v1
+
       - name: Signing key
-        # The owner's own key, kept as the GitHub secret SHIN_SIGNING_KEY
-        # (base64 of a PKCS12 file whose password is below; the file itself
-        # is the secret). Every build then signs the same, so an update
-        # installs over the last one and keeps the app's settings and media.
-        # Without the secret the release APK signs with the runner's debug key.
+        # A SHIN_SIGNING_KEY secret (base64 of a PKCS12 file, password below)
+        # wins if the owner ever adds one; otherwise the cached key, made here
+        # the first time.
+        if: github.event_name != 'pull_request'
         env:
           SHIN_SIGNING_KEY: ${{ secrets.SHIN_SIGNING_KEY }}
         run: |
+          store="$HOME/.shin-signing/shin-release.p12"
+          mkdir -p "$HOME/.shin-signing"
           if [ -n "$SHIN_SIGNING_KEY" ]; then
-            echo "$SHIN_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/shin-release.p12"
-            printf 'storeFile=%s\nstorePassword=shin-release\nkeyAlias=shin\nkeyPassword=shin-release\n' \
-              "$RUNNER_TEMP/shin-release.p12" > keystore.properties
-            echo "::notice title=Signing::release APK signed with the owner's key"
+            echo "$SHIN_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/secret.p12"
+            store="$RUNNER_TEMP/secret.p12"
+            source="the SHIN_SIGNING_KEY secret"
+          elif [ -f "$store" ]; then
+            source="the key kept in the Actions cache"
           else
-            echo "::warning title=Signing::SHIN_SIGNING_KEY is not set; the release APK uses a throwaway debug key"
+            keytool -genkeypair -keystore "$store" -storetype PKCS12 -alias shin \
+              -keyalg RSA -keysize 2048 -validity 10950 \
+              -storepass shin-release -keypass shin-release -dname "CN=shin, O=6ESI" >/dev/null
+            source="a NEW key, made now and kept in the Actions cache"
+            echo "::warning title=Signing::made a new signing key; the app on the phone must be uninstalled once before this build installs"
           fi
+          printf 'storeFile=%s\nstorePassword=shin-release\nkeyAlias=shin\nkeyPassword=shin-release\n' "$store" > keystore.properties
+          fingerprint=$(keytool -list -v -keystore "$store" -storepass shin-release -alias shin | grep -m1 'SHA256:' | awk '{print $2}' | cut -c1-23)
+          echo "::notice title=Signing::release APK signed with ${source} (SHA-256 ${fingerprint}…)"
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
