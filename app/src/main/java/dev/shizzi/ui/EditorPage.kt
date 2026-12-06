@@ -467,11 +467,13 @@ private fun AddButton(icon: ImageVector, label: String, modifier: Modifier, onCl
         shape = RoundedCornerShape(12.dp),
         border = androidx.compose.foundation.BorderStroke(1.5.dp, colors.primary),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.secondaryOnCard()),
+        // Three buttons share a phone's width: the default 24 dp side padding cut "Photo" to "Pho".
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 8.dp),
         modifier = modifier.heightIn(min = 52.dp),
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.size(6.dp))
-        Text(label, fontWeight = FontWeight.Bold, maxLines = 1)
+        Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.size(5.dp))
+        Text(label, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
     }
 }
 
