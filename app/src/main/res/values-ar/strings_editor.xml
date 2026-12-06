@@ -71,4 +71,34 @@
     <string name="notice_done">تم</string>
     <string name="notice_failed">ما زبط: %1$s</string>
     <string name="notice_needs_session">شغّل البوابة أول</string>
+    <string name="guests_count">الأجهزة المتصلة: %1$d</string>
+    <string name="guests_col_name">اسم الجهاز</string>
+    <string name="guests_col_ip">عنوان IP</string>
+    <string name="guests_col_mac">العنوان الفعلي (MAC)</string>
+    <string name="guests_open_log">السجل الكامل</string>
+    <string name="guests_tap_hint">اضغط على أي جهاز عشان ترسل له رسالة أو تقطعه</string>
+
+    <string name="visitors_title">سجل الأجهزة</string>
+    <string name="visitors_hint">محفوظ في جوالك بس. اللي يكتبه الضيف في خانة كلمة السر ما يتحفظ أبدًا.</string>
+    <string name="visitors_count">عدد الأجهزة: %1$d</string>
+    <string name="visitors_empty">ما اتصل أي جهاز لسا</string>
+    <string name="visitors_delete">حذف هذا الجهاز</string>
+    <string name="visitors_delete_confirm">تحذف كل المعلومات المحفوظة عن هذا الجهاز؟</string>
+    <string name="visitors_clear">مسح السجل كامل</string>
+    <string name="visitors_clear_confirm">تمسح كل المعلومات المحفوظة عن كل الأجهزة؟</string>
+    <string name="visitors_delete_yes">حذف</string>
+    <string name="visitor_first_seen">أول مرة</string>
+    <string name="visitor_last_seen">آخر مرة</string>
+    <string name="visitor_visits">مرات الاتصال</string>
+    <string name="visitor_model">الموديل</string>
+    <string name="visitor_system">النظام والمتصفح</string>
+    <string name="visitor_language">اللغة</string>
+    <string name="visitor_addresses">عناوين IP</string>
+    <string name="visitor_tries">كلمات سر غلط</string>
+    <string name="visitor_jokes">شاف النكتة</string>
+    <string name="visitor_internet">فتح الإنترنت</string>
+    <string name="visitor_pages">صفحات فتحها</string>
+    <string name="visitor_agents">اللي أرسله متصفحه (User-Agent)</string>
+    <string name="visitor_never">أبدًا</string>
+    <string name="visitor_unknown">غير معروف</string>
 </resources>

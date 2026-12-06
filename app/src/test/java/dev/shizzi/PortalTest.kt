@@ -740,3 +740,63 @@ class ConnectionAlertTextTest {
         assertEquals("2 new devices joined the network", text.joined(2))
     }
 }
+
+class VisitorLogTest {
+
+    private val android = "Mozilla/5.0 (Linux; Android 12; SM-G973F Build/SP1A.210812.016; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/141.0 Mobile Safari/537.36"
+
+    @Test
+    fun `a device is keyed by its hardware address, else by its ip`() {
+        assertEquals("mac:7e:27:ae:03:65:f4", visitorKey("7E:27:AE:03:65:F4", "172.21.10.5"))
+        assertEquals("ip:172.21.10.5", visitorKey(null, "172.21.10.5"))
+    }
+
+    @Test
+    fun `sightings count separate visits and keep every address`() {
+        val device = HotspotDevice("172.21.10.5", "Galaxy-S10", "02:00:00:00:00:05")
+        val first = VisitorRecord("mac:02:00:00:00:00:05").seenOnHotspot(device, now = 1_000)
+        val soon = first.seenOnHotspot(device.copy(address = "172.21.10.9"), now = 61_000)
+        val later = soon.seenOnHotspot(device, now = 61_000 + 11 * 60_000)
+        assertEquals(1, soon.visits)
+        assertEquals(2, later.visits)
+        assertEquals(1_000, later.firstSeen)
+        assertEquals(listOf("172.21.10.5", "172.21.10.9"), soon.addresses)
+        assertEquals("Galaxy-S10", later.hostname)
+    }
+
+    @Test
+    fun `pages fill in the device and what its passwords did`() {
+        val record = VisitorRecord("ip:172.21.10.5")
+            .sawPage("172.21.10.5", android, "ar-YE,ar", "Galaxy S10", null, now = 1)
+            .sawPage("172.21.10.5", android, "ar-YE,ar", "Galaxy S10", PortalOutcome.WRONG, now = 2)
+            .sawPage("172.21.10.5", android, "ar-YE,ar", "Galaxy S10", PortalOutcome.JOKE, now = 3)
+            .sawPage("172.21.10.5", "CaptiveNetworkSupport-1 wispr", "", null, null, now = 4)
+        assertEquals("ANDROID", record.system)
+        assertEquals("12", record.systemVersion)
+        assertEquals("SM-G973F", record.model)
+        assertEquals("Galaxy S10", record.modelName)
+        assertEquals("WEBVIEW", record.browser)
+        assertEquals(1, record.wrongTries)
+        assertEquals(1, record.jokeViews)
+        assertEquals(4, record.pageViews)
+        assertEquals(2, record.userAgents.size)
+    }
+
+    @Test
+    fun `the log survives its own file`() {
+        val record = VisitorRecord("mac:02:00:00:00:00:05", mac = "02:00:00:00:00:05", hostname = "S10")
+            .sawPage("172.21.10.5", android, "ar", "Galaxy S10", PortalOutcome.INTERNET, now = 5)
+        assertEquals(listOf(record), visitorRecordsOf(visitorRecordsToJson(listOf(record))))
+        assertTrue(visitorRecordsOf("broken").isEmpty())
+    }
+
+    @Test
+    fun `the joke page shows the device's physical address`() {
+        val device = GuestDevice(GuestSystem.ANDROID, "12", "SM-G973F", GuestBrowser.WEBVIEW)
+        val visit = PortalPages.Visit("172.21.10.5", device, attempts = 1, hour = 9, minute = 0, mac = "7e:27:ae:03:65:f4")
+        val page = PortalPages.joke(PortalLanguage.ARABIC, visit)
+        assertTrue(page.contains("""<span class="label">العنوان الفعلي (MAC)</span><bdi class="value" dir="ltr">7e:27:ae:03:65:f4</bdi>"""))
+        assertTrue(isMacAddress("7E:27:AE:03:65:F4"))
+        assertFalse(isMacAddress("7e:27:ae"))
+    }
+}

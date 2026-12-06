@@ -71,4 +71,34 @@
     <string name="notice_done">Done</string>
     <string name="notice_failed">It didn\'t work: %1$s</string>
     <string name="notice_needs_session">Start the portal first</string>
+    <string name="guests_count">Connected devices: %1$d</string>
+    <string name="guests_col_name">Device name</string>
+    <string name="guests_col_ip">IP address</string>
+    <string name="guests_col_mac">Physical address (MAC)</string>
+    <string name="guests_open_log">Full log</string>
+    <string name="guests_tap_hint">Tap a device to message it or cut it off</string>
+
+    <string name="visitors_title">Device log</string>
+    <string name="visitors_hint">Saved on this phone only. What guests type in the password box is never saved.</string>
+    <string name="visitors_count">Devices: %1$d</string>
+    <string name="visitors_empty">No device has joined yet</string>
+    <string name="visitors_delete">Delete this device</string>
+    <string name="visitors_delete_confirm">Delete everything saved about this device?</string>
+    <string name="visitors_clear">Clear the whole log</string>
+    <string name="visitors_clear_confirm">Delete everything saved about every device?</string>
+    <string name="visitors_delete_yes">Delete</string>
+    <string name="visitor_first_seen">First seen</string>
+    <string name="visitor_last_seen">Last seen</string>
+    <string name="visitor_visits">Times joined</string>
+    <string name="visitor_model">Model</string>
+    <string name="visitor_system">System and browser</string>
+    <string name="visitor_language">Language</string>
+    <string name="visitor_addresses">IP addresses</string>
+    <string name="visitor_tries">Wrong passwords</string>
+    <string name="visitor_jokes">Saw the joke</string>
+    <string name="visitor_internet">Opened the internet</string>
+    <string name="visitor_pages">Pages opened</string>
+    <string name="visitor_agents">What its browser sent (User-Agent)</string>
+    <string name="visitor_never">Never</string>
+    <string name="visitor_unknown">Unknown</string>
 </resources>

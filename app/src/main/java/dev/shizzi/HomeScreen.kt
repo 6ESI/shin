@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import dev.shizzi.ui.DiagnosticsToast
 import dev.shizzi.ui.EasterEggPage
 import dev.shizzi.ui.EditorPage
+import dev.shizzi.ui.VisitorsPage
 import dev.shizzi.ui.PortalNotices
 import dev.shizzi.ui.HandleBack
 import dev.shizzi.ui.HomeActions
@@ -125,6 +126,7 @@ private fun ScreenBody(screen: Screen, context: ScreenContext) {
         Screen.LOG -> LogRoute(context)
         Screen.EASTER_EGG -> EasterEggPage(onDismiss = context.navigation.goHome)
         Screen.EDITOR -> EditorPage(onBack = context.navigation.goHome)
+        Screen.VISITORS -> VisitorsPage(onBack = context.navigation.goHome)
     }
 }
 
@@ -146,6 +148,7 @@ private fun HomeRoute(context: ScreenContext) {
             onOpenEasterEgg = { context.navigation.open(Screen.EASTER_EGG) },
             onCloseInternet = PortalBoard::closeInternet,
             onOpenEditor = { context.navigation.open(Screen.EDITOR) },
+            onOpenVisitors = { context.navigation.open(Screen.VISITORS) },
         ),
     )
 }

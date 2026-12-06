@@ -357,6 +357,7 @@ private fun previewHtml(layout: PortalLayout, page: PortalPageKind, language: Po
                 minute = now.get(Calendar.MINUTE),
                 name = "S10",
                 modelName = "Galaxy S10",
+                mac = "02:1a:2b:3c:4d:5e",
             )
             PortalPages.joke(language, visit, theme, PortalPages.Extras(layout.joke, mediaPrefix = prefix, isPreview = true))
         }

@@ -281,5 +281,10 @@ fun parseDhcpHostnames(log: String): Map<String, String> {
     return names
 }
 
+private val MAC_ADDRESS = Regex("""[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}""")
+
+/** A Wi-Fi hardware address written as six pairs: 7e:27:ae:03:65:f4. */
+fun isMacAddress(value: String): Boolean = MAC_ADDRESS.matches(value)
+
 /** A guest's address as the socket reports it, without the IPv4-mapped IPv6 prefix. */
 fun plainGuestAddress(address: String): String = address.removePrefix("::ffff:")

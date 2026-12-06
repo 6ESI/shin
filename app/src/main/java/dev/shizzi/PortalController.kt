@@ -27,6 +27,7 @@ class PortalController(
 
     init {
         PortalLayoutStore.load(context)
+        VisitorLog.load(context)
     }
 
     /** Messages the owner left for guests, by address; kept only while the session runs. */
@@ -102,6 +103,7 @@ class PortalController(
         notes.clear()
         present = emptyList()
         PortalBoard.reset()
+        VisitorLog.flush()
     }
 
     /** The owner closed the internet from the app: every guest is back on the sign-in page. */
@@ -121,9 +123,16 @@ class PortalController(
                 .onSuccess { found ->
                     present = found
                     publishGuests()
+                    VisitorLog.seen(found)
                 }
                 .onFailure { failure -> SessionLog.warn("portal: could not list the hotspot's devices: ${failure.message}") }
         }
+    }
+
+    /** One page a guest asked for, into the device log, under its hardware address when known. */
+    private fun recordPage(page: GuestPage) {
+        val mac = present.firstOrNull { device -> device.address == page.address }?.mac
+        VisitorLog.page(page.address, mac, page.userAgent, page.language, page.modelName, page.outcome)
     }
 
     private fun recordOutcome(address: String, outcome: PortalOutcome) {
@@ -199,11 +208,13 @@ class PortalController(
             passwords = { passwords },
             onInternet = ::openInternet,
             guestName = ::guestNameAt,
+            guestMac = ::guestMacAt,
             modelName = deviceNames::nameOf,
             onOutcome = ::recordOutcome,
             layout = { PortalLayoutStore.layout.value },
             mediaDir = PortalLayoutStore::mediaDir,
             noteFor = { address -> notes[address] },
+            onPage = ::recordPage,
         )
         runCatching { started.start() }
             .onSuccess {
@@ -258,11 +269,24 @@ class PortalController(
      * worker thread, so it may wait for the helper, but never long: the joke
      * page is drawn without a name rather than late.
      */
-    private fun guestNameAt(address: String): String? {
-        present.firstOrNull { device -> device.address == address }?.hostname?.let { return it }
-        return runCatching { runBlocking { withTimeout(NAME_TIMEOUT_MS) { controller.guestNames() } }[address] }
-            .onFailure { failure -> SessionLog.warn("portal: could not read device names: ${failure.message}") }
+    private fun guestNameAt(address: String): String? = deviceAt(address)?.hostname
+
+    /** The Wi-Fi hardware address of the device at [address], for the joke page. */
+    private fun guestMacAt(address: String): String? = deviceAt(address)?.mac
+
+    /**
+     * The device at [address] as the hotspot lists it: from the last reading,
+     * or asked again (briefly) when it is not in it yet, such as a guest who
+     * joined seconds ago. Name and hardware address come from the same reading,
+     * so they always belong to the same device.
+     */
+    private fun deviceAt(address: String): HotspotDevice? {
+        present.firstOrNull { device -> device.address == address }?.let { return it }
+        return runCatching { runBlocking { withTimeout(NAME_TIMEOUT_MS) { controller.guests() } } }
+            .onSuccess { found -> present = found }
+            .onFailure { failure -> SessionLog.warn("portal: could not read the hotspot's devices: ${failure.message}") }
             .getOrNull()
+            ?.firstOrNull { device -> device.address == address }
     }
 
     /** A guest typed the internet password: open it for everyone on the hotspot. */

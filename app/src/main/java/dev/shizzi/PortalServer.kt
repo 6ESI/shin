@@ -19,6 +19,16 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import kotlin.concurrent.thread
 
+/** One page a guest asked for: who, what their browser said, and what their password did, if they typed one. */
+data class GuestPage(
+    val address: String,
+    val userAgent: String,
+    val language: String,
+    /** The name their model is sold under, when the browser sent a model the table knows. */
+    val modelName: String?,
+    val outcome: PortalOutcome?,
+)
+
 /** One HTTP request as the portal reads it. Header names are lower case. */
 data class PortalRequest(
     val method: String,
@@ -41,6 +51,8 @@ class PortalServer(
     private val onInternet: () -> Unit,
     /** The name a guest's device gave the hotspot, by its address; may be slow, asked only for the joke page. */
     private val guestName: (String) -> String? = { null },
+    /** The Wi-Fi hardware address (MAC) of the guest's device, by its address. */
+    private val guestMac: (String) -> String? = { null },
     /** The name a model code is sold under (SM-A546E → Galaxy A54 5G), when known. */
     private val modelName: (String) -> String? = { null },
     /** Called with each guest's address and what their password did, for the app's guest list. */
@@ -51,6 +63,8 @@ class PortalServer(
     private val mediaDir: () -> File? = { null },
     /** A message the owner left for the guest at this address. */
     private val noteFor: (String) -> String? = { null },
+    /** Every page a guest asks for, for the device log. */
+    private val onPage: (GuestPage) -> Unit = {},
 ) {
 
     private var socket: ServerSocket? = null
@@ -196,11 +210,15 @@ class PortalServer(
         val note = runCatching { noteFor(address) }.getOrNull()
         val loginExtras = PortalPages.Extras(arranged.login, note = note)
         val jokeExtras = PortalPages.Extras(arranged.joke, note = note)
+        val userAgent = request.headers["user-agent"].orEmpty()
+        val sentModel = guestDeviceOf(userAgent).model
+        val knownModel = sentModel.takeIf { it.isNotEmpty() }?.let { model -> runCatching { modelName(model) }.getOrNull() }
 
         if (request.method == "POST" && path == "/login") {
             val typed = formField(request.body, "p")
             val outcome = judgePassword(typed, passwords())
             runCatching { onOutcome(address, outcome) }
+            runCatching { onPage(GuestPage(address, userAgent, request.headers["accept-language"].orEmpty(), knownModel, outcome)) }
             return when (outcome) {
                 PortalOutcome.WRONG -> {
                     attempts.merge(address, 1) { previous, added -> previous + added }
@@ -217,9 +235,8 @@ class PortalServer(
                         hour = now.get(Calendar.HOUR_OF_DAY),
                         minute = now.get(Calendar.MINUTE),
                         name = guestNameOf(runCatching { guestName(address) }.getOrNull()),
-                        modelName = device.model.takeIf { it.isNotEmpty() }
-                            ?.let { model -> runCatching { modelName(model) }.getOrNull() }
-                            ?: device.model,
+                        mac = runCatching { guestMac(address) }.getOrNull()?.takeIf(::isMacAddress)?.lowercase(),
+                        modelName = knownModel ?: device.model,
                     )
                     html(PortalPages.joke(language, visit, theme, jokeExtras), cookies = cookies)
                 }
@@ -233,6 +250,7 @@ class PortalServer(
 
         if (request.method == "GET" || request.method == "HEAD") {
             if (path == "/favicon.ico") return status("404 Not Found")
+            runCatching { onPage(GuestPage(address, userAgent, request.headers["accept-language"].orEmpty(), knownModel, null)) }
             return html(
                 PortalPages.login(language, isWrong = false, theme = theme, extras = loginExtras),
                 isHead = request.method == "HEAD",

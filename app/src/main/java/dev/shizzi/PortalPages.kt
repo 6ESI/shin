@@ -25,6 +25,8 @@ object PortalPages {
         val minute: Int,
         val name: String? = null,
         val modelName: String = device.model,
+        /** The Wi-Fi hardware address the device uses on this hotspot. */
+        val mac: String? = null,
     )
 
     /** What the owner set up that the page draws besides its own parts. */
@@ -88,6 +90,7 @@ object PortalPages {
         val call = guestCallOf(visit.name, visit.device, visit.modelName)
         val rows = buildList {
             add(row(text.address, bdi(visit.address, "ltr")))
+            visit.mac?.let { add(row(text.mac, bdi(it, "ltr"))) }
             visit.name?.let { add(row(text.name, bdi(it, "ltr"))) }
             if (visit.modelName.isNotEmpty()) add(row(text.model, bdi(visit.modelName, "ltr")))
             describeDevice(visit.device, language)?.let { add(row(text.type, bdi(it, text.direction))) }
@@ -393,6 +396,7 @@ ${body.trimIndent()}
         val punchline: String,
         val weKnow: String,
         val address: String,
+        val mac: String,
         val name: String,
         val model: String,
         val type: String,
@@ -407,6 +411,7 @@ ${body.trimIndent()}
                     punchline = "منك صدق تشتي نت مجاني؟",
                     weKnow = "نعرف من أنت",
                     address = "عنوانك",
+                    mac = "العنوان الفعلي (MAC)",
                     name = "اسم جهازك",
                     model = "موديل جهازك",
                     type = "نوع جهازك",
@@ -419,6 +424,7 @@ ${body.trimIndent()}
                     punchline = "Did you really want free Wi-Fi?",
                     weKnow = "We know who you are",
                     address = "Your IP",
+                    mac = "Physical address (MAC)",
                     name = "Device name",
                     model = "Model",
                     type = "Type",

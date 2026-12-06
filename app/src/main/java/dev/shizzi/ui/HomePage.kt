@@ -92,6 +92,7 @@ data class HomeActions(
     val onOpenEasterEgg: () -> Unit,
     val onCloseInternet: () -> Unit,
     val onOpenEditor: () -> Unit,
+    val onOpenVisitors: () -> Unit,
 )
 
 /** Where a session stands, in the words the home screen uses. */
@@ -140,7 +141,7 @@ fun HomePage(
         ) {
             ControlCard(state = state, stage = stage, actions = actions)
             if (rememberWirelessDebugging()) SafetyNote()
-            GuestsCard(guests = board.guests, isRunning = stage == PortalStage.PORTAL || stage == PortalStage.OPEN, isOpen = board.isInternetOpen)
+            GuestsCard(guests = board.guests, isRunning = stage == PortalStage.PORTAL || stage == PortalStage.OPEN, isOpen = board.isInternetOpen, onOpenLog = actions.onOpenVisitors)
             PasswordsCard(passwords = passwords, onEdit = actions.onOpenSettings)
             EditorEntry(onOpen = actions.onOpenEditor)
         }
@@ -572,46 +573,72 @@ private fun SectionTitle(text: String, trailing: @Composable (() -> Unit)? = nul
     }
 }
 
+private const val NameColumn = 1.25f
+private const val AddressColumn = 1f
+private const val MacColumn = 1.35f
+
+/**
+ * The devices on the hotspot as a table, like the phone's and Windows' own
+ * hotspot lists: device name, IP address, physical address (MAC). Tapping a
+ * row opens what the owner can do about that device.
+ */
 @Composable
-private fun GuestsCard(guests: List<PortalGuestRow>, isRunning: Boolean, isOpen: Boolean) {
+private fun GuestsCard(guests: List<PortalGuestRow>, isRunning: Boolean, isOpen: Boolean, onOpenLog: () -> Unit) {
     val colors = ShizziTheme.colors
     var openedAddress by remember { mutableStateOf<String?>(null) }
+    val shown = if (isRunning) guests else emptyList()
     Card {
-        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)) {
-            SectionTitle(text = stringResource(R.string.home_guests)) {
-                Box(
-                    modifier = Modifier
-                        .widthIn(min = 28.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surfaceVariant)
-                        .border(1.dp, colors.divider, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(text = guests.size.toString(), color = colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
+            SectionTitle(text = stringResource(R.string.guests_count, shown.size)) {
+                TextButton(onClick = onOpenLog, modifier = Modifier.heightIn(min = 44.dp)) {
+                    Text(stringResource(R.string.guests_open_log), color = colors.secondaryLink(), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            if (!isRunning || guests.isEmpty()) {
-                Divider()
-                Text(
-                    text = stringResource(R.string.home_guests_empty),
-                    color = colors.onSurfaceMuted,
-                    fontSize = 14.sp,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            } else {
-                for (guest in guests) {
-                    Divider()
-                    GuestRow(guest = guest, isOpen = isOpen, onClick = { openedAddress = guest.address })
+            Column(modifier = Modifier.padding(end = 8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TableHead(stringResource(R.string.guests_col_name), Modifier.weight(NameColumn))
+                    TableHead(stringResource(R.string.guests_col_ip), Modifier.weight(AddressColumn))
+                    TableHead(stringResource(R.string.guests_col_mac), Modifier.weight(MacColumn))
+                }
+                Box(Modifier.fillMaxWidth().height(1.5.dp).background(colors.onSurfaceMuted.copy(alpha = 0.5f)))
+                if (shown.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.home_guests_empty),
+                        color = colors.onSurfaceMuted,
+                        fontSize = 14.sp,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                } else {
+                    shown.forEachIndexed { index, guest ->
+                        if (index > 0) Divider()
+                        GuestRow(guest = guest, isOpen = isOpen, onClick = { openedAddress = guest.address })
+                    }
+                    Text(
+                        text = stringResource(R.string.guests_tap_hint),
+                        color = colors.onSurfaceMuted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
             }
         }
     }
 
-    guests.firstOrNull { it.address == openedAddress }?.let { guest ->
+    shown.firstOrNull { it.address == openedAddress }?.let { guest ->
         GuestDialog(guest = guest, onDismiss = { openedAddress = null })
     }
+}
+
+@Composable
+private fun TableHead(text: String, modifier: Modifier) {
+    Text(
+        text = text,
+        color = ShizziTheme.colors.onSurfaceMuted,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = modifier.padding(horizontal = 2.dp),
+    )
 }
 
 @Composable
@@ -622,6 +649,13 @@ private fun Divider() {
 @Composable
 private fun GuestRow(guest: PortalGuestRow, isOpen: Boolean, onClick: () -> Unit) {
     val colors = ShizziTheme.colors
+    // Addresses are laid out left to right (an RTL line would scramble 7e:27:ae…), and
+    // lined up with their Arabic column heading on the right.
+    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val ltr = androidx.compose.ui.text.TextStyle(
+        textDirection = TextDirection.Ltr,
+        textAlign = if (isRtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -629,44 +663,41 @@ private fun GuestRow(guest: PortalGuestRow, isOpen: Boolean, onClick: () -> Unit
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(colors.surfaceVariant)
-                .border(1.dp, colors.divider, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(imageVector = guestIcon(guest), contentDescription = null, tint = colors.onSurfaceMuted, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.size(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(NameColumn).padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = guest.name ?: stringResource(R.string.home_guest_no_name),
-                color = colors.onSurface,
-                fontSize = 15.sp,
+                color = if (guest.name == null) colors.onSurfaceMuted else colors.onSurface,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = guest.address,
-                color = colors.onSurfaceMuted,
-                fontSize = 12.5.sp,
-                fontFamily = FontFamily.Monospace,
-                style = androidx.compose.ui.text.TextStyle(textDirection = TextDirection.Ltr),
-            )
+            GuestStatus(guest = guest, isOpen = isOpen)
             if (guest.note != null) {
                 Text(
                     text = stringResource(R.string.home_guest_has_note),
                     color = colors.secondaryLink(),
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
         }
-        Spacer(Modifier.size(8.dp))
-        GuestStatus(guest = guest, isOpen = isOpen)
+        Text(
+            text = guest.address,
+            color = colors.onSurface,
+            fontSize = 12.sp,
+            fontFamily = FontFamily.Monospace,
+            style = ltr,
+            modifier = Modifier.weight(AddressColumn).padding(horizontal = 2.dp),
+        )
+        Text(
+            text = guest.mac ?: "—",
+            color = colors.onSurface,
+            fontSize = 11.5.sp,
+            fontFamily = FontFamily.Monospace,
+            style = ltr,
+            modifier = Modifier.weight(MacColumn).padding(horizontal = 2.dp),
+        )
     }
 }
 
