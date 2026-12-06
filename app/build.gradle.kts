@@ -60,8 +60,8 @@ android {
 
         minSdk = 30
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.6.0-portal.2"
+        versionCode = 10
+        versionName = "0.6.0-portal.3"
 
         // English and Arabic only: the app is the owner's, and leaving the
         // libraries' other languages out keeps the download small.

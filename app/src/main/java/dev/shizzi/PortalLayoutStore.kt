@@ -24,14 +24,15 @@ object PortalLayoutStore {
     @Volatile
     private var root: File? = null
 
-    /** Loads the saved layout once; later calls do nothing. */
+    /** Loads the saved layout once; later calls do nothing. Returns the folder the portal keeps its files in. */
     @Synchronized
-    fun load(context: Context) {
-        if (root != null) return
+    fun load(context: Context): File {
+        root?.let { return it }
         val folder = File(context.applicationContext.filesDir, "portal").apply { mkdirs() }
         root = folder
         val saved = File(folder, LAYOUT_FILE)
         mutable.value = portalLayoutOf(runCatching { saved.readText() }.getOrNull())
+        return folder
     }
 
     /** The folder the media files live in, or null before [load]. */
