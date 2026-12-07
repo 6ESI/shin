@@ -1,15 +1,24 @@
-# Debug build and checks on every push and pull request.
+# Builds, tests and signs shin on every push to main or portal.
 #
-# Does not sign anything and needs no secrets, so it runs unchanged on forks.
-# app/build.gradle.kts already guards every keystore read, so the absence of
-# keystore.properties here is the supported path rather than a special case.
+# Pull requests do not run here: the repository is public, and a workflow run
+# for a pull request can read this repository's Actions cache, where the
+# signing key lives. Only the owner's own pushes and button presses build.
+#
+# Publishing a release: Actions -> Build -> Run workflow, tick "release", on
+# the default branch. The release job below then attaches the signed APK to a
+# new GitHub release named after versionName, so the APK never has to be
+# uploaded from the owner's own (scarce) connection.
 name: Build
 
 on:
   push:
     branches: [main, portal]
-  pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish this build as a release (download page) after it passes
+        type: boolean
+        default: false
 
 concurrency:
   group: build-${{ github.ref }}
@@ -174,3 +183,56 @@ jobs:
           name: lint-report
           path: app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
+
+  release:
+    # Only when the owner pressed "Run workflow" with "release" ticked, on the
+    # default branch: that branch's cache holds the signing key, so the APK
+    # people download is signed like the one on the owner's phone.
+    needs: build
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.release &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Get the release APK
+        uses: actions/download-artifact@v5
+        with:
+          name: app-release
+          path: dist
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          [ -n "$version" ] || { echo "::error::versionName not found in app/build.gradle.kts"; exit 1; }
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error title=Release::$tag already exists. Raise versionCode and versionName in app/build.gradle.kts, push, and run this again."
+            exit 1
+          fi
+          apk="dist/shin-$version.apk"
+          mv dist/app-release.apk "$apk"
+          sum=$(sha256sum "$apk" | cut -d' ' -f1)
+          repo_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          <div dir="rtl">
+
+          **نسخة تجريبية.** مجرّبة على جوال واحد فقط: Galaxy S21 Ultra بأندرويد 15.
+
+          طريقة التثبيت والاستخدام: [اقرأ الشرح]($repo_url#readme)
+
+          </div>
+
+          **Experimental build.** Tested on one phone only: a Galaxy S21 Ultra running Android 15.
+          How to install and use it: [read the guide]($repo_url#english).
+
+          SHA-256 of shin-$version.apk: <code>$sum</code>
+          EOF
+          gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "shin $version" \
+            --notes-file "$RUNNER_TEMP/notes.md" --prerelease
+          echo "::notice title=Release::published $repo_url/releases/tag/$tag"

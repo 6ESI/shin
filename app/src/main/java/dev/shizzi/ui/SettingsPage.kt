@@ -41,8 +41,8 @@ import dev.shizzi.ui.theme.ShizziTheme
 import dev.shizzi.ui.theme.ThemeChoice
 import dev.shizzi.ui.theme.standardTween
 
-private const val SOURCE_URL = "https://github.com/carlelieser/shizzi"
-private const val ISSUE_URL = "https://github.com/carlelieser/shizzi/issues/new"
+private const val SOURCE_URL = "https://github.com/6ESI/shin"
+private const val ISSUE_URL = "https://github.com/6ESI/shin/issues/new"
 private const val AUTHOR_URL = "https://carlelieser.dev"
 
 private const val BusyAlpha = 0.4f
