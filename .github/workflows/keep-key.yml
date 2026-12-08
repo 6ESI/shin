@@ -1,0 +1,33 @@
+# Keeps the release signing key alive.
+#
+# The key lives in this repository's Actions cache (see build.yml), and GitHub
+# deletes a cache nobody has used for 7 days. Restoring it counts as a use, so
+# this tiny job restores it every 3 days and does nothing else: no build, no
+# download beyond the key itself. If the key is ever gone, the run fails and
+# GitHub emails the owner.
+#
+# GitHub pauses scheduled jobs in a public repository after 60 days without any
+# activity in it (it emails first); a push or one manual run turns it back on.
+name: Keep signing key
+
+on:
+  schedule:
+    - cron: '17 6 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Use the signing key (keeps it in the cache)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.shin-signing
+          key: shin-signing-key-v1
+          fail-on-cache-miss: true
+
+      - name: Report
+        run: echo "::notice title=Signing key::still in the Actions cache"
